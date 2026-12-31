@@ -135,43 +135,45 @@ class _KidHomeScreenState extends State<KidHomeScreen>
               ),
             Expanded(
               child: Center(
-                child: StreamBuilder<GuardState>(
-                  stream: _state,
-                  builder: (context, snapshot) {
-                    final guardState = snapshot.data;
-                    return Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Thời gian còn lại'),
-                        const SizedBox(height: 8),
-                        Text(
-                          snapshot.hasError
-                              ? 'Không đọc được ví phút'
-                              : guardState?.remainingLabel ?? '--:--',
-                          style: text.displayLarge,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          _statusSummary(guardState),
-                          textAlign: TextAlign.center,
-                          style: text.bodyMedium,
-                        ),
-                        const SizedBox(height: 24),
-                        FilledButton(
-                          onPressed: () =>
-                              Navigator.pushNamed(context, Routes.quiz),
-                          child: const Text('Học ngay'),
-                        ),
-                        if (widget.debugMode) ...[
-                          const SizedBox(height: 16),
-                          OutlinedButton(
-                            onPressed: _setDebug120Seconds,
-                            child: const Text('Debug: Đặt ví 120 giây'),
+                child: SingleChildScrollView(
+                  child: StreamBuilder<GuardState>(
+                    stream: _state,
+                    builder: (context, snapshot) {
+                      final guardState = snapshot.data;
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Thời gian còn lại'),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.hasError
+                                ? 'Không đọc được ví phút'
+                                : guardState?.remainingLabel ?? '--:--',
+                            style: text.displayLarge,
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _statusSummary(guardState),
+                            textAlign: TextAlign.center,
+                            style: text.bodyMedium,
+                          ),
+                          const SizedBox(height: 24),
+                          FilledButton(
+                            onPressed: () =>
+                                Navigator.pushNamed(context, Routes.quiz),
+                            child: const Text('Học ngay'),
+                          ),
+                          if (widget.debugMode) ...[
+                            const SizedBox(height: 16),
+                            OutlinedButton(
+                              onPressed: _setDebug120Seconds,
+                              child: const Text('Debug: Đặt ví 120 giây'),
+                            ),
+                          ],
                         ],
-                      ],
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),

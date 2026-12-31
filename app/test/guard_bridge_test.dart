@@ -100,16 +100,16 @@ void main() {
     'chặn đầu vào không hợp lệ và từ chối lệnh debug ở bản release',
     () async {
       final debugBridge = ChannelGuardBridge(isDebugMode: true);
-      expect(() => debugBridge.addRewardSeconds(0), throwsArgumentError);
-      expect(() => debugBridge.addRewardSeconds(-10), throwsArgumentError);
-      expect(
-        () => debugBridge.setDebugRemainingSeconds(-1),
+      await expectLater(debugBridge.addRewardSeconds(0), throwsArgumentError);
+      await expectLater(debugBridge.addRewardSeconds(-10), throwsArgumentError);
+      await expectLater(
+        debugBridge.setDebugRemainingSeconds(-1),
         throwsArgumentError,
       );
 
       final releaseBridge = ChannelGuardBridge(isDebugMode: false);
-      expect(
-        () => releaseBridge.setDebugRemainingSeconds(120),
+      await expectLater(
+        releaseBridge.setDebugRemainingSeconds(120),
         throwsUnsupportedError,
       );
       expect(recordedCalls, isEmpty);

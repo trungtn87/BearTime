@@ -21,8 +21,6 @@ void main() {
 
       expect(find.text('Truy cập dữ liệu sử dụng'), findsOneWidget);
       expect(find.text('Hiển thị trên ứng dụng khác'), findsOneWidget);
-      expect(find.text('Thông báo'), findsOneWidget);
-      expect(find.text('Bỏ tối ưu pin'), findsOneWidget);
       expect(guard.startServiceCalls, 0);
 
       // Nhấn cấp quyền đầu tiên (Truy cập dữ liệu sử dụng).
@@ -30,15 +28,29 @@ void main() {
       await tester.pump();
       expect(guard.openedPermissions, [GuardPermissionType.usageStats]);
 
-      // Cuộn xuống kiểm tra hướng dẫn cài đặt bị hạn chế & Family Link.
-      await tester.scrollUntilVisible(find.text('Mở thông tin ứng dụng'), 200);
+      // Cuộn kiểm tra hai quyền tiếp theo.
+      await tester.scrollUntilVisible(find.text('Thông báo'), 200);
+      expect(find.text('Thông báo'), findsOneWidget);
+
+      await tester.scrollUntilVisible(find.text('Bỏ tối ưu pin'), 200);
+      expect(find.text('Bỏ tối ưu pin'), findsOneWidget);
+
+      // Cuộn tới nút mở thông tin ứng dụng và đảm bảo nút nằm trong khung nhìn trước khi nhấn.
+      final appDetailsButton = find.text('Mở thông tin ứng dụng');
+      await tester.scrollUntilVisible(appDetailsButton, 200);
+      await tester.ensureVisible(appDetailsButton);
+      await tester.pumpAndSettle();
       expect(find.textContaining('Cho phép cài đặt bị hạn chế'), findsWidgets);
-      await tester.tap(find.text('Mở thông tin ứng dụng'));
+      await tester.tap(appDetailsButton);
       await tester.pump();
       expect(guard.openedPermissions.last, GuardPermissionType.appDetails);
 
       await tester.scrollUntilVisible(
         find.text('Phối hợp với Google Family Link'),
+        200,
+      );
+      await tester.scrollUntilVisible(
+        find.textContaining('Luôn cho phép'),
         200,
       );
       expect(find.textContaining('Luôn cho phép'), findsOneWidget);
