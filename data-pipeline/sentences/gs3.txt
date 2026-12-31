@@ -1,0 +1,240 @@
+## 1
+hello|Hello, I am Nam.|Xin chào, tớ là Nam.
+hi|Hi, how are you?|Chào, bạn khỏe không?
+goodbye|Goodbye, see you tomorrow.|Tạm biệt, mai gặp lại.
+good morning|Good morning, teacher.|Em chào cô buổi sáng.
+good afternoon|Good afternoon, class.|Chào cả lớp buổi chiều.
+good night|Good night, Mum.|Chúc mẹ ngủ ngon.
+thank you|Thank you for your help.|Cảm ơn bạn đã giúp.
+fine|I am fine.|Tớ khỏe.
+nice to meet you|Hello, nice to meet you.|Xin chào, rất vui được gặp bạn.
+see you later|Bye, see you later.|Chào nhé, hẹn gặp lại.
+pupil|I am a pupil.|Tớ là học sinh.
+teacher|She is my English teacher.|Cô ấy là giáo viên tiếng Anh của tớ.
+## 2
+name|My name is Lan.|Tên tớ là Lan.
+boy|That boy is Tony.|Cậu bé kia là Tony.
+girl|This girl is Mary.|Cô bé này là Mary.
+man|The man is a doctor.|Người đàn ông đó là bác sĩ.
+woman|The woman is my aunt.|Người phụ nữ đó là cô tớ.
+baby|The baby is one year old.|Em bé một tuổi.
+years old|I am eight years old.|Tớ tám tuổi.
+spell|How do you spell your name?|Tên bạn đánh vần thế nào?
+letter|A is the first letter.|A là chữ cái đầu tiên.
+number|What is your phone number?|Số điện thoại của bạn là gì?
+## 3
+friend|Peter is my friend.|Peter là bạn của tớ.
+best friend|Mai is my best friend.|Mai là bạn thân nhất của tớ.
+classmate|He is my classmate.|Bạn ấy là bạn cùng lớp của tớ.
+this|Is this your bag?|Đây có phải cặp của bạn không?
+that|Who is that?|Kia là ai?
+yes|Yes, it is.|Vâng, đúng vậy.
+no|No, it isn't.|Không, không phải.
+he|Is he your friend?|Cậu ấy có phải bạn bạn không?
+she|Is she your teacher?|Cô ấy có phải giáo viên của bạn không?
+new|I have a new classmate.|Tớ có một bạn cùng lớp mới.
+## 4
+head|Touch your head.|Hãy chạm vào đầu.
+face|She has a round face.|Bạn ấy có khuôn mặt tròn.
+eye|Close one eye.|Nhắm một mắt lại.
+ear|He whispers in my ear.|Bạn ấy thì thầm vào tai tớ.
+nose|This is my nose.|Đây là mũi của tớ.
+mouth|Open your mouth.|Há miệng ra nào.
+hair|She has long hair.|Bạn ấy có mái tóc dài.
+hand|Wave your hand.|Hãy vẫy tay.
+arm|My arm is strong.|Cánh tay tớ khỏe.
+finger|I cut my finger.|Tớ bị đứt ngón tay.
+leg|He stands on one leg.|Cậu ấy đứng một chân.
+foot|My left foot hurts.|Chân trái của tớ bị đau.
+tooth|I have a loose tooth.|Tớ có một cái răng lung lay.
+touch|Don't touch the hot pan.|Đừng chạm vào chảo nóng.
+## 5
+swimming|I like swimming.|Tớ thích bơi.
+dancing|She likes dancing.|Bạn ấy thích nhảy múa.
+singing|My hobby is singing.|Sở thích của tớ là hát.
+drawing|He is good at drawing.|Bạn ấy vẽ giỏi.
+painting|I love painting.|Tớ thích vẽ tranh màu.
+reading|I like reading at night.|Tớ thích đọc sách buổi tối.
+cooking|Mum enjoys cooking.|Mẹ thích nấu ăn.
+cycling|We go cycling on Sunday.|Chủ nhật chúng tớ đi đạp xe.
+running|Running is good for you.|Chạy bộ tốt cho bạn.
+walking|Grandpa likes walking.|Ông thích đi bộ.
+skating|I like skating in the park.|Tớ thích trượt pa-tanh trong công viên.
+playing chess|My hobby is playing chess.|Sở thích của tớ là chơi cờ vua.
+fishing|Dad likes fishing.|Bố thích câu cá.
+hobby|What is your hobby?|Sở thích của bạn là gì?
+## 6
+school|This is our school.|Đây là trường của chúng tớ.
+library|I read books in the library.|Tớ đọc sách ở thư viện.
+gym|We do sports in the gym.|Chúng tớ tập thể thao ở phòng thể chất.
+music room|We sing in the music room.|Chúng tớ hát ở phòng âm nhạc.
+computer room|There are ten computers in the computer room.|Phòng máy tính có mười máy.
+art room|We paint in the art room.|Chúng tớ vẽ ở phòng mĩ thuật.
+playground|We play in the playground.|Chúng tớ chơi ở sân chơi.
+canteen|I have lunch in the canteen.|Tớ ăn trưa ở căng-tin.
+classroom|Our classroom is clean.|Lớp học của chúng tớ sạch.
+big|The library is big.|Thư viện rộng.
+small|My room is small.|Phòng tớ nhỏ.
+## 7
+stand up|Stand up, everyone.|Cả lớp đứng lên.
+sit down|Sit down, please.|Mời các em ngồi xuống.
+open|Open your notebook.|Mở vở ra.
+close|Close the window.|Đóng cửa sổ lại.
+listen|Listen to the teacher.|Hãy nghe cô giảng.
+look|Look at the board.|Nhìn lên bảng.
+write|Write your name here.|Viết tên em vào đây.
+speak|May I speak English?|Em nói tiếng Anh được không?
+be quiet|Be quiet, please.|Các em trật tự.
+come in|May I come in?|Em vào lớp được không ạ?
+go out|May I go out?|Em ra ngoài được không ạ?
+## 8
+pen|I have a black pen.|Tớ có một cái bút đen.
+pencil|Is this your pencil?|Đây là bút chì của bạn à?
+ruler|I don't have a ruler.|Tớ không có thước.
+rubber|I need a rubber.|Tớ cần một cục tẩy.
+book|The book is on the desk.|Quyển sách ở trên bàn.
+notebook|My notebook is blue.|Vở của tớ màu xanh.
+school bag|My school bag is new.|Cặp sách của tớ mới.
+pencil case|The pens are in the pencil case.|Bút ở trong hộp bút.
+crayon|This crayon is red.|Bút sáp này màu đỏ.
+scissors|May I use your scissors?|Tớ dùng kéo của bạn được không?
+computer|This is a new computer.|Đây là một cái máy tính mới.
+map|The map is on the wall.|Bản đồ treo trên tường.
+## 9
+red|The apple is red.|Quả táo màu đỏ.
+blue|The sky is blue.|Bầu trời màu xanh.
+green|The leaves are green.|Lá cây màu xanh lá.
+yellow|My raincoat is yellow.|Áo mưa của tớ màu vàng.
+orange|The carrot is orange.|Củ cà rốt màu cam.
+purple|I like purple grapes.|Tớ thích nho tím.
+pink|Her bag is pink.|Cặp của bạn ấy màu hồng.
+brown|The dog is brown.|Con chó màu nâu.
+black|The board is black.|Cái bảng màu đen.
+white|The clouds are white.|Những đám mây màu trắng.
+colour|What colour is it?|Nó màu gì?
+## 10
+play football|I play football at break time.|Tớ đá bóng vào giờ ra chơi.
+play basketball|They play basketball in the gym.|Họ chơi bóng rổ ở phòng thể chất.
+play badminton|We play badminton in the yard.|Chúng tớ chơi cầu lông ngoài sân.
+play volleyball|Do you play volleyball?|Bạn có chơi bóng chuyền không?
+play chess|I play chess with my dad.|Tớ chơi cờ vua với bố.
+play table tennis|He can play table tennis.|Bạn ấy biết chơi bóng bàn.
+play hide-and-seek|Let's play hide-and-seek.|Chúng mình chơi trốn tìm đi.
+chat|I chat with my friends.|Tớ trò chuyện với bạn bè.
+fly a kite|We fly a kite on windy days.|Chúng tớ thả diều vào ngày có gió.
+ride a bike|I can ride a bike.|Tớ biết đi xe đạp.
+break time|We play games at break time.|Chúng tớ chơi trò chơi vào giờ ra chơi.
+## 11
+family|I love my family.|Tớ yêu gia đình mình.
+father|This is my father.|Đây là bố tớ.
+mother|My mother is kind.|Mẹ tớ hiền.
+brother|I have one brother.|Tớ có một anh trai.
+sister|My sister likes dolls.|Chị tớ thích búp bê.
+grandfather|My grandfather is seventy.|Ông tớ bảy mươi tuổi.
+grandmother|I visit my grandmother.|Tớ đến thăm bà.
+parents|My parents are teachers.|Bố mẹ tớ là giáo viên.
+uncle|My uncle lives in Hue.|Chú tớ sống ở Huế.
+aunt|My aunt is a nurse.|Cô tớ là y tá.
+## 12
+doctor|The doctor helps sick people.|Bác sĩ giúp người bệnh.
+nurse|The nurse works at a hospital.|Y tá làm việc ở bệnh viện.
+farmer|The farmer feeds the pigs.|Bác nông dân cho lợn ăn.
+cook|My father is a cook.|Bố tớ là đầu bếp.
+driver|He is a bus driver.|Chú ấy là tài xế xe buýt.
+pilot|A pilot flies a plane.|Phi công lái máy bay.
+singer|She is a famous singer.|Cô ấy là ca sĩ nổi tiếng.
+police officer|The police officer helps us.|Chú công an giúp đỡ chúng ta.
+firefighter|The firefighter puts out fires.|Lính cứu hỏa dập lửa.
+builder|The builder builds houses.|Thợ xây xây nhà.
+artist|The artist draws pictures.|Họa sĩ vẽ tranh.
+job|What is his job?|Chú ấy làm nghề gì?
+## 13
+house|My house is small.|Nhà tớ nhỏ.
+living room|We watch TV in the living room.|Chúng tớ xem ti vi ở phòng khách.
+bedroom|My bedroom is tidy.|Phòng ngủ của tớ gọn gàng.
+kitchen|Mum is in the kitchen.|Mẹ đang ở trong bếp.
+bathroom|I wash my hair in the bathroom.|Tớ gội đầu trong phòng tắm.
+garden|There are flowers in the garden.|Có hoa trong vườn.
+dining room|We eat in the dining room.|Chúng tớ ăn ở phòng ăn.
+door|Someone is at the door.|Có người ở cửa.
+## 14
+bed|The cat is on the bed.|Con mèo ở trên giường.
+chair|This chair is comfortable.|Cái ghế này ngồi thoải mái.
+lamp|Turn on the lamp.|Bật đèn bàn lên.
+clock|The clock says eight.|Đồng hồ chỉ tám giờ.
+picture|There is a picture on the wall.|Có một bức tranh trên tường.
+teddy bear|My teddy bear is soft.|Gấu bông của tớ mềm.
+toy box|Put the robot in the toy box.|Cất người máy vào hộp đồ chơi.
+in|The ball is in the box.|Quả bóng ở trong hộp.
+on|The book is on the table.|Quyển sách ở trên bàn.
+under|The shoes are under the bed.|Đôi giày ở dưới gầm giường.
+## 15
+rice|I would like some rice.|Cho con xin ít cơm.
+bread|She eats bread and eggs.|Bạn ấy ăn bánh mì với trứng.
+meat|Tigers eat meat.|Hổ ăn thịt.
+fish|We have fish for lunch.|Chúng tớ ăn cá vào bữa trưa.
+egg|I have an egg for breakfast.|Tớ ăn một quả trứng vào bữa sáng.
+chicken|This chicken is delicious.|Món gà này ngon.
+soup|Would you like some soup?|Bạn ăn chút canh nhé?
+water|The glass of water is full.|Cốc nước đầy.
+milk|Babies drink milk.|Em bé uống sữa.
+juice|I would like some juice.|Cho tớ xin ít nước ép.
+noodles|He eats noodles for breakfast.|Bạn ấy ăn mì vào bữa sáng.
+vegetables|I eat vegetables every day.|Ngày nào tớ cũng ăn rau.
+## 16
+dog|Do you have a dog?|Bạn có nuôi chó không?
+cat|The cat is playing.|Con mèo đang chơi.
+rabbit|My rabbit is white.|Con thỏ của tớ màu trắng.
+parrot|My parrot says hello.|Con vẹt của tớ biết chào.
+goldfish|The goldfish swims in the tank.|Cá vàng bơi trong bể.
+hamster|The hamster runs on a wheel.|Chuột hamster chạy trên bánh xe.
+mouse|There is a mouse under the chair.|Có con chuột dưới ghế.
+tortoise|My tortoise is slow.|Con rùa của tớ chậm chạp.
+bird|The bird is in the cage.|Con chim ở trong lồng.
+pet|Do you have a pet?|Bạn có thú cưng không?
+## 17
+doll|She plays with her doll.|Bạn ấy chơi búp bê.
+ball|We have a new ball.|Chúng tớ có quả bóng mới.
+car|I have a toy car.|Tớ có một chiếc ô tô đồ chơi.
+robot|This robot can dance.|Người máy này biết nhảy.
+kite|His kite is green.|Diều của cậu ấy màu xanh lá.
+yo-yo|This yo-yo is mine.|Cái yo-yo này của tớ.
+train|I like my toy train.|Tớ thích đoàn tàu đồ chơi.
+plane|He makes a paper plane.|Bạn ấy gấp máy bay giấy.
+puzzle|The puzzle has fifty pieces.|Bộ xếp hình có năm mươi mảnh.
+ship|The ship is on the sea.|Con tàu ở trên biển.
+blocks|I build a house with blocks.|Tớ xây nhà bằng khối xếp hình.
+## 18
+writing|She is writing a letter.|Bạn ấy đang viết thư.
+listening to music|I am listening to music.|Tớ đang nghe nhạc.
+watching TV|They are watching TV.|Họ đang xem ti vi.
+sleeping|The baby is sleeping now.|Em bé đang ngủ.
+eating|The dog is eating.|Con chó đang ăn.
+drinking|He is drinking water.|Bạn ấy đang uống nước.
+playing the piano|My sister is playing the piano.|Chị tớ đang chơi đàn pi-a-nô.
+doing homework|I am doing homework.|Tớ đang làm bài tập.
+sweeping the floor|Mum is sweeping the floor.|Mẹ đang quét nhà.
+washing my hands|I am washing my hands.|Tớ đang rửa tay.
+## 19
+climbing|The boys are climbing.|Các bạn trai đang leo trèo.
+camping|We go camping in summer.|Mùa hè chúng tớ đi cắm trại.
+gardening|Grandma likes gardening.|Bà thích làm vườn.
+having a picnic|We are having a picnic.|Chúng tớ đang đi dã ngoại.
+riding a horse|She is riding a horse.|Bạn ấy đang cưỡi ngựa.
+taking photos|Dad is taking photos.|Bố đang chụp ảnh.
+boating|They are boating on the lake.|Họ đang chèo thuyền trên hồ.
+skateboarding|He is skateboarding in the yard.|Bạn ấy đang trượt ván ngoài sân.
+park|Let's go to the park.|Chúng mình ra công viên đi.
+## 20
+zoo|We see animals at the zoo.|Chúng tớ xem thú ở sở thú.
+monkey|The monkey is eating a banana.|Con khỉ đang ăn chuối.
+elephant|The elephant is drinking water.|Con voi đang uống nước.
+tiger|The tiger can run fast.|Con hổ chạy nhanh.
+lion|The lion has a big mouth.|Sư tử có cái miệng to.
+giraffe|The giraffe eats leaves.|Hươu cao cổ ăn lá cây.
+zebra|The zebra has stripes.|Ngựa vằn có sọc.
+bear|The bear is climbing a tree.|Con gấu đang trèo cây.
+crocodile|The crocodile is in the water.|Cá sấu ở dưới nước.
+peacock|Look at the peacock!|Nhìn con công kìa!
+kangaroo|The kangaroo has a baby in its pouch.|Chuột túi có con trong túi.
+hippo|The hippo is very heavy.|Hà mã rất nặng.

@@ -1,0 +1,19 @@
+name: Data pipeline CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths: ['data-pipeline/**', '.github/workflows/pipeline-ci.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: data-pipeline
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -t .

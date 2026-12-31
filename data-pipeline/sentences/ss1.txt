@@ -1,0 +1,17 @@
+## 0
+hands up|Hands up if you know.|Ai biết thì giơ tay lên.
+open your book|Please open your book now.|Bây giờ em hãy mở sách ra.
+close your book|Stop reading and close your book.|Dừng đọc và đóng sách lại.
+## 2
+eraser|I need an eraser.|Tớ cần một cục tẩy.
+## 6
+hop|The rabbit can hop.|Con thỏ biết nhảy lò cò.
+jump|Frogs jump very high.|Ếch nhảy rất cao.
+## 7
+one|I have one nose.|Tớ có một cái mũi.
+two|I have two hands.|Tớ có hai bàn tay.
+three|There are three cats.|Có ba con mèo.
+seven|A week has seven days.|Một tuần có bảy ngày.
+eight|The spider has eight legs.|Con nhện có tám chân.
+## 10
+yard|The dog plays in the yard.|Con chó chơi ngoài sân.

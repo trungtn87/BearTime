@@ -1,0 +1,197 @@
+## 1
+party|Come to my party.|Đến dự tiệc của tớ nhé.
+present|I have a present for you.|Tớ có quà cho bạn.
+pizza|We share a big pizza.|Chúng tớ chia nhau một cái pi-za to.
+popcorn|The popcorn is sweet.|Bỏng ngô ngọt.
+pasta|I like pasta with tomato.|Tớ thích mì Ý sốt cà chua.
+pie|Grandma makes an apple pie.|Bà làm bánh táo.
+pear|This pear is juicy.|Quả lê này mọng nước.
+cake|Happy birthday! Here is your cake.|Chúc mừng sinh nhật! Bánh của bạn đây.
+candle|Blow out the candle.|Hãy thổi tắt nến.
+balloon|The balloon goes up.|Quả bóng bay bay lên.
+sweets|Don't eat too many sweets.|Đừng ăn quá nhiều kẹo.
+juice|I drink orange juice.|Tớ uống nước cam.
+## 2
+kitten|The kitten is very cute.|Mèo con rất dễ thương.
+key|I can't find my key.|Tớ không tìm thấy chìa khóa.
+kiwi|I cut the kiwi in half.|Tớ cắt đôi quả ki-uy.
+koala|The koala sleeps in a tree.|Gấu túi ngủ trên cây.
+kangaroo|The kangaroo can jump high.|Chuột túi nhảy cao.
+tree|There is a big tree in the yard.|Có một cái cây to trong sân.
+flower|I water the flower.|Tớ tưới hoa.
+bird|A bird is singing.|Một con chim đang hót.
+dog|The dog is in the backyard.|Con chó ở sân sau.
+ball|Throw the ball to me.|Ném bóng cho tớ.
+## 3
+sea|I can swim in the sea.|Tớ bơi được ở biển.
+beach|We play on the beach.|Chúng tớ chơi trên bãi biển.
+sun|The sun is shining.|Mặt trời đang chiếu sáng.
+swim|I can swim.|Tớ biết bơi.
+surf|He can surf on the waves.|Anh ấy biết lướt sóng.
+sunglasses|Put on your sunglasses.|Bạn đeo kính râm vào đi.
+swimsuit|She has a blue swimsuit.|Bạn ấy có bộ đồ bơi màu xanh.
+crab|The crab walks on the sand.|Con cua bò trên cát.
+shell|I find a shell on the beach.|Tớ nhặt được vỏ sò trên bãi biển.
+fish|I can see a little fish.|Tớ thấy một con cá nhỏ.
+boat|We sail in a boat.|Chúng tớ đi trên một chiếc thuyền.
+sandwich|I eat a sandwich on the beach.|Tớ ăn bánh mì kẹp trên bãi biển.
+## 4
+rabbit|The rabbit has long ears.|Con thỏ có đôi tai dài.
+river|The river is long.|Dòng sông dài.
+rain|I like the sound of rain.|Tớ thích tiếng mưa.
+rainbow|Look at the rainbow!|Nhìn cầu vồng kìa!
+road|The road is very wide.|Con đường rất rộng.
+rose|This rose is red.|Bông hồng này màu đỏ.
+rooster|The rooster crows in the morning.|Gà trống gáy vào buổi sáng.
+rice|Farmers grow rice.|Nông dân trồng lúa.
+mountain|The mountain is very high.|Ngọn núi rất cao.
+buffalo|The buffalo is in the field.|Con trâu ở ngoài đồng.
+## 5
+question|I have a question.|Em có một câu hỏi.
+quiet|Please be quiet.|Các em hãy yên lặng.
+queen|The queen wears a crown.|Nữ hoàng đội vương miện.
+pen|May I borrow your pen?|Tớ mượn bút của bạn được không?
+pencil|My pencil is short.|Bút chì của tớ ngắn.
+book|I read a book.|Tớ đọc một quyển sách.
+bag|My bag is heavy.|Cặp của tớ nặng.
+ruler|The ruler is on the desk.|Cái thước ở trên bàn.
+chair|There is a chair near the door.|Có một cái ghế gần cửa.
+teacher|Our teacher is in the classroom.|Cô giáo đang ở trong lớp.
+crayon|I colour with a crayon.|Tớ tô màu bằng bút sáp.
+## 6
+fox|The fox runs into the forest.|Con cáo chạy vào rừng.
+box|Open the box.|Hãy mở cái hộp ra.
+ox|The ox pulls the cart.|Con bò đực kéo xe.
+six|I get up at six.|Tớ dậy lúc sáu giờ.
+cow|The cow gives us milk.|Bò cái cho chúng ta sữa.
+pig|The pig is very fat.|Con lợn rất béo.
+horse|The horse runs fast.|Con ngựa chạy nhanh.
+sheep|The sheep has white wool.|Con cừu có lông trắng.
+goat|There is a goat on the farm.|Có một con dê ở nông trại.
+hen|The hen is in the yard.|Gà mái ở ngoài sân.
+duck|The duck says quack.|Con vịt kêu cạp cạp.
+farmer|My uncle is a farmer.|Chú tớ là nông dân.
+tractor|The tractor is in the field.|Máy kéo ở ngoài đồng.
+## 7
+juice|She is making apple juice.|Bạn ấy đang ép nước táo.
+jelly|The jelly is cold and sweet.|Thạch mát và ngọt.
+knife|Be careful with the knife.|Cẩn thận với con dao.
+fork|The fork is next to the plate.|Cái nĩa ở cạnh đĩa.
+spoon|I need a spoon for my soup.|Tớ cần một cái thìa để ăn súp.
+cup|Dad has a cup of tea.|Bố có một tách trà.
+bowl|I wash the bowl.|Tớ rửa bát.
+pan|The egg is in the pan.|Quả trứng ở trong chảo.
+cook|Mum can cook very well.|Mẹ nấu ăn rất ngon.
+egg|I break an egg.|Tớ đập một quả trứng.
+bread|The bread is fresh.|Bánh mì mới ra lò.
+salt|Pass me the salt, please.|Đưa giúp tớ lọ muối.
+## 8
+van|The van is white.|Chiếc xe tải nhỏ màu trắng.
+village|I live in a small village.|Tớ sống ở một ngôi làng nhỏ.
+vegetables|Vegetables are good for you.|Rau củ tốt cho bạn.
+violin|She plays the violin.|Bạn ấy chơi đàn vi-ô-lông.
+volleyball|We play volleyball.|Chúng tớ chơi bóng chuyền.
+house|Their house is near the river.|Nhà họ ở gần sông.
+school|My school is big.|Trường tớ to.
+shop|The shop sells fruit.|Cửa hàng bán hoa quả.
+bridge|We walk across the bridge.|Chúng tớ đi bộ qua cầu.
+post office|I send a letter at the post office.|Tớ gửi thư ở bưu điện.
+## 9
+yo-yo|I can play with a yo-yo.|Tớ biết chơi yo-yo.
+yam|Grandma cooks a yam.|Bà nấu củ từ.
+yellow|The banana is yellow.|Quả chuối màu vàng.
+cheese|I like bread and cheese.|Tớ thích bánh mì với phô mai.
+butter|Put some butter on the bread.|Phết một ít bơ lên bánh mì.
+apple|I want a green apple.|Tớ muốn một quả táo xanh.
+banana|Monkeys like banana.|Khỉ thích chuối.
+carrot|A carrot is orange.|Cà rốt có màu cam.
+milk|There is some milk in the glass.|Có một ít sữa trong cốc.
+basket|Mum carries a basket.|Mẹ xách một cái giỏ.
+shopping bag|The food is in the shopping bag.|Thức ăn ở trong túi đi chợ.
+## 10
+zebra|I see a zebra at the zoo.|Tớ thấy một con ngựa vằn ở sở thú.
+zero|Ten has a one and a zero.|Số mười gồm số một và số không.
+lion|The lion is sleeping.|Sư tử đang ngủ.
+tiger|The tiger is orange and black.|Con hổ màu cam và đen.
+monkey|The monkey is funny.|Con khỉ thật buồn cười.
+elephant|An elephant is very big.|Voi rất to.
+giraffe|A giraffe is very tall.|Hươu cao cổ rất cao.
+crocodile|The crocodile has sharp teeth.|Cá sấu có răng nhọn.
+parrot|The parrot can talk.|Con vẹt biết nói.
+panda|The panda eats bamboo.|Gấu trúc ăn tre.
+snake|I am afraid of the snake.|Tớ sợ con rắn.
+peacock|The peacock has a beautiful tail.|Con công có cái đuôi đẹp.
+bear|The bear is brown.|Con gấu màu nâu.
+## 11
+kite|My kite is flying high.|Diều của tớ đang bay cao.
+bike|I ride my bike in the park.|Tớ đạp xe trong công viên.
+smile|You have a nice smile.|Bạn có nụ cười đẹp.
+dice|We need a dice for this game.|Chúng ta cần một con xúc xắc cho trò này.
+five|Give me five!|Đập tay nào!
+skateboard|He has a new skateboard.|Bạn ấy có ván trượt mới.
+scooter|I ride a scooter.|Tớ đi xe scooter.
+climb|The boys climb the tree.|Các bạn trai trèo cây.
+run|We run in the playground.|Chúng tớ chạy trên sân chơi.
+friends|We are good friends.|Chúng tớ là bạn thân.
+## 12
+cake|I'd like a piece of cake.|Cho tớ một miếng bánh ngọt.
+grapes|She washes the grapes.|Bạn ấy rửa nho.
+plate|The plate is clean.|Cái đĩa sạch.
+game|Let's play a game.|Chúng mình chơi trò chơi đi.
+tea|Would you like some tea?|Bạn uống chút trà nhé?
+cupcake|This cupcake is for my friend.|Cái bánh cupcake này cho bạn tớ.
+doughnut|The doughnut has a hole.|Bánh vòng có một cái lỗ.
+ice cream|Can I have an ice cream?|Cho con ăn một cây kem được không?
+chocolate|I like chocolate milk.|Tớ thích sữa sô-cô-la.
+milkshake|A strawberry milkshake, please.|Cho tớ một ly sữa lắc dâu.
+biscuit|He eats a biscuit.|Bạn ấy ăn một cái bánh bích quy.
+lemonade|The lemonade is very cold.|Nước chanh rất mát.
+## 13
+number|My favourite number is seven.|Số tớ thích nhất là bảy.
+plus|Two plus two is four.|Hai cộng hai bằng bốn.
+minus|Five minus one is four.|Năm trừ một bằng bốn.
+abacus|I count with an abacus.|Tớ đếm bằng bàn tính.
+ruler|My ruler is new.|Thước của tớ mới.
+circle|Draw a circle.|Hãy vẽ một hình tròn.
+square|A square has four sides.|Hình vuông có bốn cạnh.
+triangle|A triangle has three sides.|Hình tam giác có ba cạnh.
+star|I can draw a star.|Tớ vẽ được ngôi sao.
+heart|The card has a heart on it.|Tấm thiệp có hình trái tim.
+diamond|The kite is a diamond shape.|Con diều có hình thoi.
+Maths|I am good at Maths.|Tớ giỏi môn Toán.
+## 14
+mother|My mother is a nurse.|Mẹ tớ là y tá.
+father|My father reads the newspaper.|Bố tớ đọc báo.
+sister|My sister is five.|Em gái tớ năm tuổi.
+brother|I play with my brother.|Tớ chơi với em trai.
+grandmother|My grandmother is old.|Bà tớ đã già.
+grandfather|My grandfather grows flowers.|Ông tớ trồng hoa.
+baby|The baby is crying.|Em bé đang khóc.
+computer|The computer is on the table.|Máy tính ở trên bàn.
+water|Can I have some water?|Cho con xin ít nước.
+paper|I draw on the paper.|Tớ vẽ lên giấy.
+sofa|We sit on the sofa.|Chúng tớ ngồi trên ghế sô-pha.
+## 15
+shirt|Dad is wearing a blue shirt.|Bố đang mặc áo sơ mi xanh.
+shoes|Take off your shoes.|Con cởi giày ra.
+shorts|He wears shorts in summer.|Bạn ấy mặc quần soóc vào mùa hè.
+dress|I like your dress.|Tớ thích chiếc váy của bạn.
+jacket|Put on your jacket.|Con mặc áo khoác vào.
+jeans|My jeans are blue.|Quần bò của tớ màu xanh.
+socks|These socks are warm.|Đôi tất này ấm.
+scarf|She wears a red scarf.|Bạn ấy quàng khăn đỏ.
+gloves|I wear gloves in winter.|Mùa đông tớ đeo găng tay.
+cap|The boy has a black cap.|Cậu bé có cái mũ lưỡi trai đen.
+boots|I wear boots when it rains.|Trời mưa tớ đi ủng.
+hat|This hat is too big.|Cái mũ này to quá.
+## 16
+tent|We sleep in a tent.|Chúng tớ ngủ trong lều.
+torch|Turn on the torch.|Bật đèn pin lên.
+telescope|I look at stars through a telescope.|Tớ ngắm sao qua kính thiên văn.
+ten|There are ten tents.|Có mười cái lều.
+tired|I am very tired.|Tớ mệt quá.
+fire|We sit around the fire.|Chúng tớ ngồi quanh đống lửa.
+map|We need a map.|Chúng ta cần bản đồ.
+moon|The moon is round.|Mặt trăng tròn.
+owl|The owl sleeps in the day.|Cú mèo ngủ ban ngày.
+forest|There are many trees in the forest.|Trong rừng có nhiều cây.

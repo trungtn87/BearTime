@@ -1,0 +1,69 @@
+## 1
+wing|The bird hurt its wing.|Con chim bị đau cánh.
+feather|I found a white feather.|Tớ nhặt được một chiếc lông vũ trắng.
+tail|The dog wags its tail.|Con chó vẫy đuôi.
+claw|The cat has a sharp claw.|Con mèo có móng vuốt sắc.
+fur|The bear has thick fur.|Con gấu có bộ lông dày.
+fin|The shark has a big fin.|Cá mập có cái vây to.
+## 2
+play the keyboard|I can play the keyboard.|Tớ biết chơi đàn phím.
+paint|We paint the wall.|Chúng tớ sơn tường.
+act|She can act very well.|Bạn ấy diễn rất hay.
+fly|Birds can fly.|Chim biết bay.
+jump rope|The girls jump rope at break.|Ra chơi các bạn gái nhảy dây.
+climb a tree|Can you climb a tree?|Bạn biết trèo cây không?
+do gymnastics|They do gymnastics on Monday.|Thứ Hai họ tập thể dục dụng cụ.
+## 3
+freezing|It is freezing outside.|Ngoài trời lạnh cóng.
+bring a raincoat|Remember to bring a raincoat.|Nhớ mang áo mưa nhé.
+bring an umbrella|You should bring an umbrella.|Bạn nên mang ô theo.
+wear a coat|Wear a coat in winter.|Mùa đông hãy mặc áo khoác.
+make a snowman|Let's make a snowman.|Mình nặn người tuyết đi.
+## 4
+play a board game|We play a board game after dinner.|Ăn tối xong chúng tớ chơi cờ bàn.
+do a puzzle|I do a puzzle with my sister.|Tớ chơi xếp hình với em gái.
+eat snacks|Don't eat snacks before dinner.|Đừng ăn vặt trước bữa tối.
+play video games|Don't play video games all day.|Đừng chơi điện tử cả ngày.
+read a comic book|I read a comic book in bed.|Tớ đọc truyện tranh trên giường.
+watch television|We watch television together.|Chúng tớ cùng xem tivi.
+do martial arts|He can do martial arts.|Cậu ấy biết võ.
+## 5
+stop|Stop at the red light.|Dừng lại khi đèn đỏ.
+do not enter|The sign says "Do not enter".|Biển báo ghi "Cấm vào".
+go over|Go over the bridge.|Đi qua cây cầu.
+traffic light|The traffic light is green.|Đèn giao thông đang xanh.
+crosswalk|Walk across at the crosswalk.|Qua đường ở vạch dành cho người đi bộ.
+opposite|The bank is opposite the school.|Ngân hàng đối diện trường học.
+between|I sit between Nam and Lan.|Tớ ngồi giữa Nam và Lan.
+market|Mum buys fish at the market.|Mẹ mua cá ở chợ.
+## 6
+slim|My aunt is slim.|Cô tớ người mảnh khảnh.
+weak|The sick cat is weak.|Con mèo ốm rất yếu.
+curly hair|She has curly hair.|Bạn ấy có tóc xoăn.
+straight hair|I have straight hair.|Tớ có tóc thẳng.
+long hair|The princess has long hair.|Công chúa có mái tóc dài.
+short hair|My brother has short hair.|Anh tớ tóc ngắn.
+blond hair|The doll has blond hair.|Búp bê có tóc vàng hoe.
+glasses|Grandpa wears glasses.|Ông đeo kính.
+beard|The old man has a white beard.|Ông cụ có bộ râu trắng.
+mustache|My uncle has a mustache.|Chú tớ để ria mép.
+## 7
+cashier|The cashier gives me the change.|Cô thu ngân trả lại tiền thừa.
+factory worker|He is a factory worker.|Chú ấy là công nhân nhà máy.
+waiter|The waiter brings our food.|Anh phục vụ mang đồ ăn ra.
+store|This store sells shoes.|Cửa hàng này bán giày.
+restaurant|We have dinner at a restaurant.|Chúng tớ ăn tối ở nhà hàng.
+## 8
+at the zoo|I saw a lion at the zoo.|Tớ thấy sư tử ở sở thú.
+at the beach|We were at the beach.|Chúng tớ đã ở bãi biển.
+at the park|They are at the park.|Họ đang ở công viên.
+at the movie theater|She was at the movie theater.|Bạn ấy đã ở rạp chiếu phim.
+at the playground|The kids are at the playground.|Bọn trẻ đang ở sân chơi.
+at the mall|We met at the mall.|Chúng tớ gặp nhau ở trung tâm thương mại.
+yesterday|I was at home yesterday.|Hôm qua tớ ở nhà.
+last night|It rained last night.|Tối qua trời mưa.
+last week|We had a test last week.|Tuần trước chúng tớ có bài kiểm tra.
+last weekend|I visited Grandma last weekend.|Cuối tuần trước tớ thăm bà.
+exciting|The match was exciting.|Trận đấu rất hào hứng.
+relaxing|Reading is relaxing.|Đọc sách rất thư giãn.
+tiring|The long walk was tiring.|Chuyến đi bộ dài thật mệt.

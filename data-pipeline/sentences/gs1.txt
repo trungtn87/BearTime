@@ -1,0 +1,182 @@
+## 1
+ball|I have a red ball.|Tớ có một quả bóng màu đỏ.
+bag|My book is in the bag.|Sách của tớ ở trong cặp.
+bike|This is my new bike.|Đây là chiếc xe đạp mới của tớ.
+book|Open your book, please.|Em hãy mở sách ra.
+bird|The bird can fly.|Con chim biết bay.
+bee|A bee is on the flower.|Một con ong đậu trên bông hoa.
+boy|The boy is my friend.|Cậu bé là bạn của tớ.
+banana|I eat a banana.|Tớ ăn một quả chuối.
+balloon|Look at my blue balloon.|Hãy nhìn quả bóng bay xanh của tớ.
+kite|I can fly a kite.|Tớ biết thả diều.
+girl|The girl is singing.|Cô bé đang hát.
+tree|The cat is under the tree.|Con mèo ở dưới gốc cây.
+## 2
+cake|I like chocolate cake.|Tớ thích bánh ga-tô sô-cô-la.
+cup|This cup is full.|Cái cốc này đầy.
+cookie|Do you want a cookie?|Bạn có muốn một cái bánh quy không?
+carrot|The rabbit eats a carrot.|Con thỏ ăn một củ cà rốt.
+corn|We grow corn on the farm.|Chúng tớ trồng ngô ở nông trại.
+cat|My cat is black.|Con mèo của tớ màu đen.
+plate|Put the fish on the plate.|Đặt con cá lên đĩa.
+spoon|I eat soup with a spoon.|Tớ ăn súp bằng thìa.
+bowl|There is rice in the bowl.|Có cơm trong bát.
+milk|I drink milk every morning.|Sáng nào tớ cũng uống sữa.
+bread|I have bread for breakfast.|Tớ ăn bánh mì vào bữa sáng.
+egg|She eats a boiled egg.|Bạn ấy ăn một quả trứng luộc.
+## 3
+apple|This apple is sweet.|Quả táo này ngọt.
+ant|The ant is very small.|Con kiến rất nhỏ.
+avocado|I like avocado juice.|Tớ thích sinh tố bơ.
+orange|I eat an orange.|Tớ ăn một quả cam.
+mango|The mango is yellow.|Quả xoài màu vàng.
+grapes|These grapes are sweet.|Chùm nho này ngọt.
+lemon|The lemon is sour.|Quả chanh thì chua.
+tomato|The tomato is red.|Quả cà chua màu đỏ.
+potato|I peel a potato.|Tớ gọt một củ khoai tây.
+hat|He is wearing a hat.|Bạn ấy đang đội mũ.
+## 4
+door|Please close the door.|Em hãy đóng cửa lại.
+dog|My dog can run fast.|Con chó của tớ chạy nhanh.
+duck|The duck is swimming.|Con vịt đang bơi.
+drum|I can play the drum.|Tớ biết đánh trống.
+dress|She has a pink dress.|Bạn ấy có một chiếc váy hồng.
+dinosaur|The dinosaur is very big.|Con khủng long rất to.
+dad|My dad is tall.|Bố tớ cao.
+bed|I sleep in my bed.|Tớ ngủ trên giường của tớ.
+clock|The clock is on the wall.|Đồng hồ ở trên tường.
+socks|I put on my socks.|Tớ đi tất vào.
+## 5
+fish|The fish lives in water.|Con cá sống dưới nước.
+chips|I like fish and chips.|Tớ thích cá và khoai tây chiên.
+chicken|We have chicken for dinner.|Chúng tớ ăn thịt gà vào bữa tối.
+drink|I want a cold drink.|Tớ muốn một đồ uống lạnh.
+pizza|This pizza is hot.|Cái bánh pi-za này nóng.
+sandwich|I make a sandwich.|Tớ làm một cái bánh mì kẹp.
+juice|Can I have some juice?|Cho tớ xin một ít nước ép được không?
+salt|The soup needs some salt.|Món súp cần thêm chút muối.
+ice cream|I love ice cream.|Tớ rất thích kem.
+fork|I eat noodles with a fork.|Tớ ăn mì bằng nĩa.
+## 6
+pen|This is a blue pen.|Đây là một cái bút mực màu xanh.
+pencil|I draw with a pencil.|Tớ vẽ bằng bút chì.
+bell|The bell is ringing.|Chuông đang reo.
+elephant|The elephant has a long nose.|Con voi có cái mũi dài.
+envelope|The letter is in the envelope.|Lá thư ở trong phong bì.
+teacher|My teacher is kind.|Cô giáo của tớ hiền.
+chair|Sit on the chair, please.|Mời bạn ngồi lên ghế.
+computer|I learn English on the computer.|Tớ học tiếng Anh trên máy tính.
+ruler|I draw a line with a ruler.|Tớ kẻ một đường bằng thước.
+scissors|Cut the paper with scissors.|Cắt giấy bằng kéo.
+crayon|I have a green crayon.|Tớ có một cái bút sáp màu xanh lá.
+## 7
+goat|The goat eats grass.|Con dê ăn cỏ.
+guitar|My brother plays the guitar.|Anh tớ chơi đàn ghi-ta.
+gift|This gift is for you.|Món quà này dành cho bạn.
+grandma|My grandma tells me stories.|Bà kể chuyện cho tớ nghe.
+grandpa|My grandpa likes tea.|Ông tớ thích uống trà.
+flower|The flower is beautiful.|Bông hoa đẹp.
+butterfly|The butterfly has colourful wings.|Con bướm có đôi cánh sặc sỡ.
+snail|The snail is very slow.|Con ốc sên rất chậm.
+sun|The sun is hot.|Mặt trời nóng.
+leaf|A leaf falls from the tree.|Một chiếc lá rơi từ trên cây.
+ladybird|The ladybird has black dots.|Con bọ rùa có chấm đen.
+## 8
+horse|I can ride a horse.|Tớ biết cưỡi ngựa.
+hen|The hen lays eggs.|Gà mái đẻ trứng.
+hand|Raise your hand, please.|Em hãy giơ tay lên.
+house|This is my house.|Đây là nhà của tớ.
+helicopter|The helicopter is in the sky.|Máy bay trực thăng ở trên trời.
+hippo|The hippo is in the river.|Con hà mã ở dưới sông.
+hedgehog|The hedgehog is small and round.|Con nhím nhỏ và tròn.
+heart|I draw a red heart.|Tớ vẽ một trái tim đỏ.
+hot dog|He is eating a hot dog.|Bạn ấy đang ăn bánh mì xúc xích.
+honey|Bees make honey.|Ong làm ra mật ong.
+## 9
+shop|We buy toys at the shop.|Chúng tớ mua đồ chơi ở cửa hàng.
+box|The toys are in the box.|Đồ chơi ở trong hộp.
+lollipop|I want a lollipop.|Tớ muốn một cây kẹo mút.
+robot|My robot can walk.|Người máy của tớ biết đi.
+popcorn|We eat popcorn at the cinema.|Chúng tớ ăn bỏng ngô ở rạp phim.
+chocolate|This chocolate is sweet.|Sô-cô-la này ngọt.
+octopus|An octopus has eight arms.|Bạch tuộc có tám cái tay.
+fox|The fox has a long tail.|Con cáo có cái đuôi dài.
+money|I put money in my piggy bank.|Tớ bỏ tiền vào lợn đất.
+basket|The apples are in the basket.|Táo ở trong giỏ.
+## 10
+monkey|The monkey can climb.|Con khỉ biết trèo.
+mouse|The mouse likes cheese.|Con chuột thích phô mai.
+moon|I see the moon at night.|Tớ nhìn thấy mặt trăng vào ban đêm.
+map|Look at the map.|Hãy nhìn vào bản đồ.
+mum|My mum cooks dinner.|Mẹ tớ nấu bữa tối.
+lion|The lion is strong.|Con sư tử khỏe.
+tiger|The tiger has stripes.|Con hổ có vằn.
+zebra|The zebra is black and white.|Ngựa vằn có màu đen trắng.
+giraffe|The giraffe has a long neck.|Hươu cao cổ có cái cổ dài.
+bear|The bear likes honey.|Con gấu thích mật ong.
+snake|The snake is long.|Con rắn dài.
+## 11
+bus|I go to school by bus.|Tớ đi học bằng xe buýt.
+bus stop|We wait at the bus stop.|Chúng tớ đợi ở trạm xe buýt.
+umbrella|Take your umbrella.|Bạn mang ô theo đi.
+car|My dad drives a car.|Bố tớ lái ô tô.
+taxi|We go home by taxi.|Chúng tớ về nhà bằng tắc-xi.
+motorbike|My mum rides a motorbike.|Mẹ tớ đi xe máy.
+nut|The squirrel has a nut.|Con sóc có một quả hạch.
+run|I can run very fast.|Tớ chạy rất nhanh.
+sunglasses|She wears sunglasses.|Bạn ấy đeo kính râm.
+up|Stand up, please.|Mời bạn đứng lên.
+## 12
+lake|There are ducks on the lake.|Có vịt trên hồ.
+lizard|The lizard is on the wall.|Con thằn lằn ở trên tường.
+lock|There is a lock on the door.|Có một cái khóa trên cửa.
+leg|My leg hurts.|Chân tớ bị đau.
+lips|I put lip balm on my lips.|Tớ bôi son dưỡng lên môi.
+llama|The llama has soft hair.|Lạc đà không bướu có lông mềm.
+frog|The frog can jump.|Con ếch biết nhảy.
+boat|The boat is on the river.|Con thuyền ở trên sông.
+swan|The swan is white.|Con thiên nga màu trắng.
+water|I drink water every day.|Ngày nào tớ cũng uống nước.
+## 13
+noodles|I like chicken noodles.|Tớ thích mì gà.
+nose|The dog has a black nose.|Con chó có cái mũi đen.
+nine|I am nine years old.|Tớ chín tuổi.
+notebook|I write in my notebook.|Tớ viết vào vở.
+number|What number is this?|Đây là số mấy?
+rice|We eat rice every day.|Ngày nào chúng tớ cũng ăn cơm.
+soup|The soup is hot.|Món súp đang nóng.
+lunch|I have lunch at school.|Tớ ăn trưa ở trường.
+salad|Mum makes a salad.|Mẹ làm món rau trộn.
+## 14
+teddy bear|I sleep with my teddy bear.|Tớ ngủ cùng gấu bông.
+train|The train is very long.|Đoàn tàu rất dài.
+ten|I have ten fingers.|Tớ có mười ngón tay.
+tortoise|The tortoise walks slowly.|Con rùa đi chậm.
+trumpet|He plays the trumpet.|Bạn ấy thổi kèn trôm-pét.
+tractor|The farmer drives a tractor.|Bác nông dân lái máy kéo.
+puzzle|I can do this puzzle.|Tớ ghép được bộ xếp hình này.
+plane|The plane is in the sky.|Máy bay ở trên trời.
+rocket|The rocket flies to the moon.|Tên lửa bay lên mặt trăng.
+dice|Roll the dice.|Hãy tung xúc xắc.
+## 15
+football|We play football after school.|Chúng tớ đá bóng sau giờ học.
+flag|The flag is red and yellow.|Lá cờ màu đỏ và vàng.
+foot|I kick the ball with my foot.|Tớ đá bóng bằng chân.
+face|Wash your face.|Con rửa mặt đi.
+five|I have five pencils.|Tớ có năm cái bút chì.
+four|A dog has four legs.|Con chó có bốn chân.
+goal|He scores a goal.|Bạn ấy ghi một bàn thắng.
+trophy|Our team wins a trophy.|Đội tớ giành được một chiếc cúp.
+medal|She has a gold medal.|Bạn ấy có một tấm huy chương vàng.
+shirt|My shirt is white.|Áo sơ mi của tớ màu trắng.
+## 16
+watch|I have a new watch.|Tớ có một chiếc đồng hồ đeo tay mới.
+web|The spider makes a web.|Con nhện giăng mạng.
+whale|The whale lives in the sea.|Cá voi sống ở biển.
+wolf|The wolf is in the forest.|Con sói ở trong rừng.
+wave|The wave is very big.|Con sóng rất lớn.
+sofa|The cat sleeps on the sofa.|Con mèo ngủ trên ghế sô-pha.
+bath|I take a bath.|Tớ đi tắm.
+toilet|Where is the toilet?|Nhà vệ sinh ở đâu?
+baby|The baby is sleeping.|Em bé đang ngủ.
+key|This key opens the door.|Chìa khóa này mở được cửa.
