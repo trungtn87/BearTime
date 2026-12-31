@@ -65,13 +65,11 @@ class SessionSettlementResult {
 /// Kho dữ liệu học tập cục bộ: nạp gói zip, chia bài, SM-2, sổ câu sai và sổ cái thưởng.
 class LearningRepository {
   LearningRepository({
-    required BearTimeDatabase database,
-    required LessonPackageImporter importer,
+    required this._database,
+    required this._importer,
     this.rewardPolicy = const RewardPolicy(),
     DateTime Function()? now,
-  }) : _database = database,
-       _importer = importer,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   static const _configSelectedGrade = 'selected_grade';
 

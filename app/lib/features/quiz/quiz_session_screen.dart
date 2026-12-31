@@ -21,8 +21,8 @@ class QuizSessionScreen extends StatefulWidget {
     required this.repository,
     required this.guard,
     required this.audioPlayer,
-    DateTime Function()? now,
-  }) : _now = now;
+    this._now,
+  });
 
   final StudyLesson lesson;
   final List<QuizQuestion> questions;

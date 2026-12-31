@@ -87,14 +87,11 @@ class LessonImportReport {
 /// - Không xóa lịch sử ôn tập `review_state` khi nạp lại.
 class LessonPackageImporter {
   LessonPackageImporter({
-    required BearTimeDatabase database,
-    required LessonAssetSource assetSource,
-    required Directory storageRoot,
+    required this._database,
+    required this._assetSource,
+    required this._storageRoot,
     DateTime Function()? now,
-  }) : _database = database,
-       _assetSource = assetSource,
-       _storageRoot = storageRoot,
-       _now = now ?? DateTime.now;
+  }) : _now = now ?? DateTime.now;
 
   static const _configPrefix = 'pkg_imported_';
 

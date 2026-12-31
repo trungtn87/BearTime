@@ -47,11 +47,8 @@ class ChannelOfflineTtsSpeaker implements OfflineTtsSpeaker {
 }
 
 class DefaultLessonAudioPlayer implements LessonAudioPlayer {
-  DefaultLessonAudioPlayer({
-    AudioPlayer? audioPlayer,
-    OfflineTtsSpeaker? ttsSpeaker,
-  }) : _audioPlayer = audioPlayer,
-       _ttsSpeaker = ttsSpeaker ?? const ChannelOfflineTtsSpeaker();
+  DefaultLessonAudioPlayer({this._audioPlayer, OfflineTtsSpeaker? ttsSpeaker})
+    : _ttsSpeaker = ttsSpeaker ?? const ChannelOfflineTtsSpeaker();
 
   AudioPlayer? _audioPlayer;
   final OfflineTtsSpeaker _ttsSpeaker;
