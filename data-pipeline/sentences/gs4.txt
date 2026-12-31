@@ -1,0 +1,257 @@
+## 1
+friend|This is my new friend.|Đây là bạn mới của tớ.
+from|I am from Viet Nam.|Tớ đến từ Việt Nam.
+country|Which country are you from?|Bạn đến từ nước nào?
+Viet Nam|Viet Nam is a beautiful country.|Việt Nam là một đất nước đẹp.
+Japan|She comes from Japan.|Bạn ấy đến từ Nhật Bản.
+America|My pen friend lives in America.|Bạn qua thư của tớ sống ở Mỹ.
+England|He is from England.|Cậu ấy đến từ nước Anh.
+Australia|Kangaroos live in Australia.|Chuột túi sống ở Úc.
+Singapore|Singapore is a clean city.|Xin-ga-po là một thành phố sạch.
+Malaysia|They are from Malaysia.|Họ đến từ Ma-lai-xi-a.
+Thailand|We visited Thailand last year.|Năm ngoái chúng tớ đến Thái Lan.
+## 2
+get up|I get up at six o'clock.|Tớ thức dậy lúc sáu giờ.
+have breakfast|We have breakfast at home.|Chúng tớ ăn sáng ở nhà.
+go to school|I go to school at seven.|Tớ đi học lúc bảy giờ.
+have lunch|They have lunch at school.|Họ ăn trưa ở trường.
+go home|We go home at four.|Chúng tớ về nhà lúc bốn giờ.
+do homework|I do homework after dinner.|Tớ làm bài tập sau bữa tối.
+have dinner|We have dinner together.|Cả nhà ăn tối cùng nhau.
+go to bed|I go to bed at nine.|Tớ đi ngủ lúc chín giờ.
+watch TV|I watch TV in the evening.|Buổi tối tớ xem ti vi.
+brush teeth|Remember to brush teeth after meals.|Nhớ đánh răng sau khi ăn.
+o'clock|It is eight o'clock.|Bây giờ là tám giờ.
+time|What time is it?|Mấy giờ rồi?
+## 3
+Monday|We have English on Monday.|Thứ Hai chúng tớ học tiếng Anh.
+Tuesday|Today is Tuesday.|Hôm nay là thứ Ba.
+Wednesday|I play football on Wednesday.|Thứ Tư tớ đá bóng.
+Thursday|She has Music on Thursday.|Thứ Năm bạn ấy học Âm nhạc.
+Friday|Friday is my favourite day.|Thứ Sáu là ngày tớ thích nhất.
+Saturday|We go swimming on Saturday.|Thứ Bảy chúng tớ đi bơi.
+Sunday|I visit my grandma on Sunday.|Chủ nhật tớ thăm bà.
+week|There are seven days in a week.|Một tuần có bảy ngày.
+today|What day is it today?|Hôm nay là thứ mấy?
+weekend|I relax at the weekend.|Cuối tuần tớ nghỉ ngơi.
+## 4
+birthday|When is your birthday?|Sinh nhật bạn khi nào?
+party|We are having a party.|Chúng tớ đang mở tiệc.
+cake|My mum makes a birthday cake.|Mẹ tớ làm bánh sinh nhật.
+candle|She lights a candle.|Bạn ấy thắp một cây nến.
+present|What a lovely present!|Món quà đáng yêu quá!
+balloon|He blows up a balloon.|Bạn ấy thổi một quả bóng bay.
+card|I write a card for my friend.|Tớ viết thiệp cho bạn.
+month|This month is very hot.|Tháng này rất nóng.
+January|The year begins in January.|Năm mới bắt đầu vào tháng Một.
+February|Tet is often in February.|Tết thường vào tháng Hai.
+March|My birthday is in March.|Sinh nhật tớ vào tháng Ba.
+April|It is warm in April.|Tháng Tư trời ấm.
+May|Children take exams in May.|Tháng Năm học sinh đi thi.
+June|Summer holiday starts in June.|Kì nghỉ hè bắt đầu vào tháng Sáu.
+July|It is very hot in July.|Tháng Bảy trời rất nóng.
+August|We go to the beach in August.|Tháng Tám chúng tớ đi biển.
+September|School starts in September.|Trường khai giảng vào tháng Chín.
+October|Halloween is in October.|Lễ Ha-lô-uyn vào tháng Mười.
+November|Teachers' Day is in November.|Ngày Nhà giáo vào tháng Mười Một.
+December|Christmas is in December.|Giáng sinh vào tháng Mười Hai.
+## 5
+swim|Can you swim?|Bạn biết bơi không?
+dance|She can dance very well.|Bạn ấy nhảy rất đẹp.
+sing|We sing a song together.|Chúng tớ cùng hát một bài.
+draw|I can draw a horse.|Tớ vẽ được con ngựa.
+cook|My brother can cook rice.|Anh tớ biết nấu cơm.
+ride a bike|He can't ride a bike.|Em ấy chưa biết đi xe đạp.
+skate|I can skate, but not very fast.|Tớ biết trượt pa-tanh, nhưng không nhanh.
+play the piano|She can play the piano.|Bạn ấy biết chơi đàn pi-a-nô.
+play the guitar|I want to play the guitar.|Tớ muốn chơi đàn ghi-ta.
+climb|Cats can climb trees.|Mèo biết trèo cây.
+run|How fast can you run?|Bạn chạy nhanh đến đâu?
+can|I can speak English.|Tớ nói được tiếng Anh.
+## 6
+library|You can borrow books from the library.|Bạn có thể mượn sách ở thư viện.
+computer room|We have IT in the computer room.|Chúng tớ học Tin ở phòng máy tính.
+gym|The gym is on the first floor.|Phòng thể chất ở tầng một.
+music room|The piano is in the music room.|Đàn pi-a-nô ở phòng âm nhạc.
+art room|Our pictures are in the art room.|Tranh của chúng tớ ở phòng mĩ thuật.
+playground|The playground is large.|Sân chơi rộng.
+canteen|The canteen serves hot food.|Căng-tin bán đồ ăn nóng.
+school garden|We grow vegetables in the school garden.|Chúng tớ trồng rau ở vườn trường.
+building|That building is very tall.|Tòa nhà kia rất cao.
+swimming pool|Our school has a swimming pool.|Trường tớ có bể bơi.
+## 7
+timetable|Look at the timetable.|Hãy xem thời khóa biểu.
+Maths|We have Maths every day.|Ngày nào chúng tớ cũng học Toán.
+English|I speak English with my friends.|Tớ nói tiếng Anh với bạn.
+Vietnamese|I write a story in Vietnamese class.|Tớ viết truyện trong giờ Tiếng Việt.
+Science|We learn about plants in Science.|Chúng tớ học về cây cối trong giờ Khoa học.
+Art|I paint in Art.|Tớ vẽ trong giờ Mĩ thuật.
+Music|We sing in Music.|Chúng tớ hát trong giờ Âm nhạc.
+PE|We run and jump in PE.|Chúng tớ chạy nhảy trong giờ Thể dục.
+IT|We use computers in IT.|Chúng tớ dùng máy tính trong giờ Tin học.
+lesson|The lesson is about animals.|Bài học nói về động vật.
+## 8
+favourite|My favourite colour is blue.|Màu tớ thích nhất là xanh dương.
+subject|What subject do you like?|Bạn thích môn học nào?
+because|I like Art because it is fun.|Tớ thích Mĩ thuật vì nó vui.
+fun|Learning games are fun.|Trò chơi học tập rất vui.
+interesting|This story is interesting.|Câu chuyện này thú vị.
+easy|This question is easy.|Câu hỏi này dễ.
+difficult|That exercise is difficult.|Bài tập đó khó.
+useful|English is very useful.|Tiếng Anh rất hữu ích.
+important|Breakfast is important.|Bữa sáng rất quan trọng.
+learn|We learn new words every day.|Ngày nào chúng tớ cũng học từ mới.
+like|I like reading comics.|Tớ thích đọc truyện tranh.
+## 9
+sports day|Our sports day is in March.|Hội thao của trường vào tháng Ba.
+football|He is good at football.|Bạn ấy đá bóng giỏi.
+basketball|Basketball players are often tall.|Cầu thủ bóng rổ thường cao.
+volleyball|Volleyball is my favourite sport.|Bóng chuyền là môn tớ thích nhất.
+badminton|We need two rackets for badminton.|Chơi cầu lông cần hai cây vợt.
+table tennis|Table tennis uses a small ball.|Bóng bàn dùng quả bóng nhỏ.
+race|Who won the race?|Ai thắng cuộc đua?
+team|I am in the blue team.|Tớ ở đội xanh.
+win|I hope we win.|Tớ mong đội mình thắng.
+prize|The first prize is a ball.|Giải nhất là một quả bóng.
+cheer|We cheer for our team.|Chúng tớ cổ vũ cho đội mình.
+## 10
+summer|It is hot in summer.|Mùa hè trời nóng.
+holiday|Did you enjoy your holiday?|Kì nghỉ của bạn vui chứ?
+beach|The beach has white sand.|Bãi biển có cát trắng.
+sea|The sea is calm today.|Hôm nay biển lặng.
+island|We took a boat to the island.|Chúng tớ đi thuyền ra đảo.
+sandcastle|She built a big sandcastle.|Bạn ấy xây một lâu đài cát to.
+hotel|We stayed at a small hotel.|Chúng tớ ở một khách sạn nhỏ.
+mountain|They climbed the mountain.|Họ đã leo núi.
+suitcase|My clothes are in the suitcase.|Quần áo của tớ ở trong va li.
+went|I went to Da Nang last summer.|Hè trước tớ đã đi Đà Nẵng.
+visited|We visited our grandparents.|Chúng tớ đã đến thăm ông bà.
+## 11
+house|Our house has two floors.|Nhà tớ có hai tầng.
+flat|I live in a flat.|Tớ sống trong một căn hộ.
+village|The village is very peaceful.|Ngôi làng rất yên bình.
+road|Don't play on the road.|Đừng chơi trên đường.
+quiet|My street is very quiet.|Phố tớ rất yên tĩnh.
+noisy|The market is noisy.|Chợ thì ồn ào.
+busy|The city is busy at night.|Thành phố tấp nập về đêm.
+beautiful|What a beautiful garden!|Khu vườn đẹp quá!
+address|What is your address?|Địa chỉ của bạn là gì?
+live|Where do you live?|Bạn sống ở đâu?
+## 12
+doctor|I want to be a doctor.|Tớ muốn làm bác sĩ.
+nurse|The nurse gave me some medicine.|Cô y tá đưa thuốc cho tớ.
+teacher|The teacher is writing on the board.|Thầy giáo đang viết bảng.
+farmer|The farmer works in the field.|Bác nông dân làm việc ngoài đồng.
+worker|My dad is a factory worker.|Bố tớ là công nhân nhà máy.
+driver|The driver stops the car.|Bác tài dừng xe.
+pilot|The pilot wears a uniform.|Phi công mặc đồng phục.
+singer|The singer has a nice voice.|Ca sĩ có giọng hay.
+police officer|Ask a police officer for help.|Hãy nhờ chú công an giúp.
+firefighter|A firefighter is very brave.|Lính cứu hỏa rất dũng cảm.
+office worker|My mum is an office worker.|Mẹ tớ là nhân viên văn phòng.
+scientist|The scientist studies plants.|Nhà khoa học nghiên cứu cây cối.
+hospital|Doctors work in a hospital.|Bác sĩ làm việc ở bệnh viện.
+factory|The factory makes toys.|Nhà máy sản xuất đồ chơi.
+office|She works in an office.|Cô ấy làm việc ở văn phòng.
+## 13
+tall|My father is tall.|Bố tớ cao.
+short|The girl has short hair.|Cô bé có mái tóc ngắn.
+big|He has big eyes.|Cậu ấy có đôi mắt to.
+small|The kitten is very small.|Mèo con rất bé.
+thin|This book is thin.|Quyển sách này mỏng.
+strong|My brother is strong.|Anh tớ khỏe.
+young|Our teacher is young.|Cô giáo chúng tớ còn trẻ.
+old|This house is very old.|Ngôi nhà này rất cũ.
+long|She has long black hair.|Bạn ấy có tóc đen dài.
+round|The baby has a round face.|Em bé có khuôn mặt tròn.
+eyes|Close your eyes.|Nhắm mắt lại nào.
+hair|I brush my hair.|Tớ chải tóc.
+face|He has a happy face.|Cậu ấy có gương mặt vui vẻ.
+## 14
+cook dinner|I help my mum cook dinner.|Tớ giúp mẹ nấu bữa tối.
+wash the dishes|I wash the dishes after lunch.|Tớ rửa bát sau bữa trưa.
+clean the floor|We clean the floor on Saturday.|Thứ Bảy chúng tớ lau nhà.
+water the flowers|I water the flowers every morning.|Sáng nào tớ cũng tưới hoa.
+feed the cat|Don't forget to feed the cat.|Đừng quên cho mèo ăn.
+walk the dog|He likes to walk the dog.|Cậu ấy thích dắt chó đi dạo.
+make the bed|I make the bed when I get up.|Ngủ dậy tớ gấp chăn gối.
+wash the clothes|Dad helps wash the clothes.|Bố giúp giặt quần áo.
+help|Can you help me?|Bạn giúp tớ được không?
+every day|I read every day.|Ngày nào tớ cũng đọc sách.
+## 15
+go to the cinema|We go to the cinema on Sunday.|Chủ nhật chúng tớ đi xem phim.
+go shopping|Mum and I go shopping.|Mẹ và tớ đi mua sắm.
+visit grandparents|We often visit grandparents at Tet.|Tết chúng tớ thường thăm ông bà.
+have a picnic|Let's have a picnic.|Chúng mình đi dã ngoại đi.
+go swimming|I go swimming in summer.|Mùa hè tớ đi bơi.
+play games|We play games together.|Chúng tớ cùng chơi trò chơi.
+go fishing|Dad and I go fishing.|Bố và tớ đi câu cá.
+go to the park|They go to the park in the morning.|Họ đi công viên vào buổi sáng.
+stay at home|We stay at home when it rains.|Trời mưa chúng tớ ở nhà.
+family|My family has four people.|Gia đình tớ có bốn người.
+## 16
+sunny|It is sunny today.|Hôm nay trời nắng.
+rainy|I stay inside on rainy days.|Ngày mưa tớ ở trong nhà.
+cloudy|The sky is cloudy.|Trời nhiều mây.
+windy|It is windy, so let's fly a kite.|Trời có gió, mình thả diều đi.
+snowy|It is snowy in the mountains.|Trên núi có tuyết rơi.
+stormy|Don't go out on a stormy night.|Đừng ra ngoài trong đêm bão.
+foggy|It is foggy this morning.|Sáng nay trời có sương mù.
+hot|This tea is hot.|Trà này nóng.
+cold|It is cold in winter.|Mùa đông trời lạnh.
+warm|This coat keeps me warm.|Áo này giữ ấm cho tớ.
+cool|The evening is cool.|Buổi tối mát mẻ.
+weather|What is the weather like?|Thời tiết thế nào?
+umbrella|I need an umbrella.|Tớ cần một cái ô.
+## 17
+city|Ha Noi is a big city.|Hà Nội là một thành phố lớn.
+museum|We see old things in a museum.|Chúng ta xem đồ cổ ở bảo tàng.
+cinema|The cinema is next to the park.|Rạp chiếu phim ở cạnh công viên.
+bank|My mum works at a bank.|Mẹ tớ làm ở ngân hàng.
+post office|The post office is on this street.|Bưu điện ở trên phố này.
+supermarket|We buy food at the supermarket.|Chúng tớ mua đồ ăn ở siêu thị.
+bookshop|I buy comics at the bookshop.|Tớ mua truyện ở hiệu sách.
+bus stop|The bus stop is over there.|Trạm xe buýt ở đằng kia.
+street|Our street has many trees.|Phố của chúng tớ có nhiều cây.
+turn left|Turn left at the corner.|Rẽ trái ở góc đường.
+turn right|Turn right at the bank.|Rẽ phải ở chỗ ngân hàng.
+go straight|Go straight for two minutes.|Đi thẳng hai phút.
+## 18
+shopping centre|The shopping centre is very big.|Trung tâm mua sắm rất rộng.
+T-shirt|I am wearing a white T-shirt.|Tớ đang mặc áo phông trắng.
+jeans|How much are these jeans?|Cái quần bò này giá bao nhiêu?
+shoes|I want to buy new shoes.|Tớ muốn mua giày mới.
+skirt|Her skirt is blue.|Chân váy của bạn ấy màu xanh.
+jacket|This jacket is nice.|Cái áo khoác này đẹp.
+hat|Try on this hat.|Bạn đội thử cái mũ này đi.
+bag|The bag is on sale.|Cái túi đang được giảm giá.
+money|I don't have enough money.|Tớ không đủ tiền.
+price|What is the price?|Giá bao nhiêu?
+cheap|These pens are cheap.|Mấy cây bút này rẻ.
+expensive|That watch is expensive.|Cái đồng hồ đó đắt.
+## 19
+animal|What is your favourite animal?|Con vật bạn thích nhất là gì?
+elephant|The elephant has big ears.|Con voi có đôi tai to.
+tiger|A tiger is a wild animal.|Hổ là động vật hoang dã.
+monkey|The monkey swings in the tree.|Con khỉ đu trên cây.
+crocodile|The crocodile has a long mouth.|Cá sấu có cái mõm dài.
+kangaroo|The kangaroo jumps quickly.|Chuột túi nhảy nhanh.
+giraffe|The giraffe is the tallest one.|Hươu cao cổ là con cao nhất.
+zebra|A zebra looks like a horse.|Ngựa vằn trông giống ngựa.
+dolphin|The dolphin is very clever.|Cá heo rất thông minh.
+penguin|The penguin can't fly.|Chim cánh cụt không biết bay.
+camel|The camel walks in the desert.|Lạc đà đi trong sa mạc.
+rhino|The rhino has a horn.|Tê giác có sừng.
+panda|The panda is black and white.|Gấu trúc màu đen trắng.
+## 20
+camp|We camp near the lake.|Chúng tớ cắm trại gần hồ.
+tent|Help me put up the tent.|Giúp tớ dựng lều.
+campfire|We sing around the campfire.|Chúng tớ hát quanh lửa trại.
+torch|I bring a torch at night.|Buổi tối tớ mang theo đèn pin.
+forest|We walk in the forest.|Chúng tớ đi bộ trong rừng.
+lake|The lake is very clean.|Hồ rất sạch.
+hiking|We go hiking in the hills.|Chúng tớ đi bộ đường dài trên đồi.
+map|Can you read a map?|Bạn biết đọc bản đồ không?
+compass|A compass shows the north.|La bàn chỉ hướng bắc.
+boat|We row a boat.|Chúng tớ chèo thuyền.
+star|I see a bright star.|Tớ thấy một ngôi sao sáng.

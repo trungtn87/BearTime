@@ -15,3 +15,5 @@ data-pipeline/output/
 *.jks
 *.keystore
 key.properties
+
+__pycache__/
