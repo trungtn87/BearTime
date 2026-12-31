@@ -82,15 +82,6 @@
             <action android:name="android.intent.action.DIAL" />
         </intent>
         <intent>
-            <action android:name="android.intent.action.CALL" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.CALL_EMERGENCY" />
-        </intent>
-        <intent>
-            <action android:name="android.telecom.InCallService" />
-        </intent>
-        <intent>
             <action android:name="android.settings.SETTINGS" />
         </intent>
         <package android:name="com.google.android.apps.kidsmanagement" />

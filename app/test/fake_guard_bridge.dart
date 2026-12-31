@@ -23,8 +23,8 @@ class FakeGuardBridge implements GuardBridge {
   final forceLockCalls = <bool>[];
   int startServiceCalls = 0;
 
-  final _stateController = StreamController<GuardState>.broadcast();
-  final _navController = StreamController<String>.broadcast();
+  final _stateController = StreamController<GuardState>.broadcast(sync: true);
+  final _navController = StreamController<String>.broadcast(sync: true);
 
   void emitState(GuardState next) {
     _state = next;
@@ -41,10 +41,15 @@ class FakeGuardBridge implements GuardBridge {
   }
 
   @override
-  Stream<GuardState> watchState() async* {
-    yield _state;
-    yield* _stateController.stream;
-  }
+  Stream<GuardState> watchState() => Stream<GuardState>.multi((controller) {
+    controller.add(_state);
+    final sub = _stateController.stream.listen(
+      controller.addSync,
+      onError: controller.addErrorSync,
+      onDone: controller.closeSync,
+    );
+    controller.onCancel = sub.cancel;
+  }, isBroadcast: true);
 
   @override
   Stream<String> watchNavigationRequests() => _navController.stream;

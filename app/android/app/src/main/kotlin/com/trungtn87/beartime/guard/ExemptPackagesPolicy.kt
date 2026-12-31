@@ -3,8 +3,9 @@ package com.trungtn87.beartime.guard
 /**
  * Quy tắc miễn trừ (không trừ giờ, không khóa).
  *
- * Launcher và ứng dụng gọi điện được lấy động từ hệ thống (không ghi cứng); mọi ứng dụng khác
- * ngoài tập miễn trừ đều bị tính giờ.
+ * Chỉ miễn trừ launcher mặc định, ứng dụng gọi điện mặc định, ứng dụng gọi điện hệ thống,
+ * các gói telecom/Cài đặt/SystemUI/trình cấp quyền hệ thống và Family Link nếu có trên máy.
+ * Mọi ứng dụng khác đều bị tính giờ.
  */
 object ExemptPackagesPolicy {
     val FAMILY_LINK_PACKAGES: Set<String> = setOf(
@@ -22,7 +23,7 @@ object ExemptPackagesPolicy {
         "com.android.incallui",
     )
 
-    val PERMISSION_CONTROLLER_FALLBACKS: Set<String> = setOf(
+    val PERMISSION_CONTROLLER_PACKAGES: Set<String> = setOf(
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
         "com.android.packageinstaller",
@@ -41,10 +42,10 @@ object ExemptPackagesPolicy {
 
     fun buildExemptPackages(
         ownPackage: String,
-        launcherPackages: Set<String>,
-        dialerAndCallPackages: Set<String>,
-        settingsPackages: Set<String>,
-        permissionControllerPackages: Set<String>,
+        defaultLauncherPackage: String?,
+        defaultDialerPackage: String?,
+        systemDialerPackage: String?,
+        settingsPackage: String?,
         installedFamilyLinkPackages: Set<String>,
     ): Set<String> {
         val result = linkedSetOf<String>()
@@ -55,14 +56,14 @@ object ExemptPackagesPolicy {
         }
 
         addFiltered(ownPackage)
-        launcherPackages.forEach(::addFiltered)
-        dialerAndCallPackages.forEach(::addFiltered)
+        addFiltered(defaultLauncherPackage)
+        addFiltered(defaultDialerPackage)
+        addFiltered(systemDialerPackage)
         SYSTEM_TELECOM_PACKAGES.forEach(::addFiltered)
-        settingsPackages.forEach(::addFiltered)
+        addFiltered(settingsPackage)
         addFiltered(SYSTEM_SETTINGS_FALLBACK)
         addFiltered(SYSTEM_UI_PACKAGE)
-        permissionControllerPackages.forEach(::addFiltered)
-        PERMISSION_CONTROLLER_FALLBACKS.forEach(::addFiltered)
+        PERMISSION_CONTROLLER_PACKAGES.forEach(::addFiltered)
         installedFamilyLinkPackages
             .filter { it in FAMILY_LINK_PACKAGES }
             .forEach(::addFiltered)

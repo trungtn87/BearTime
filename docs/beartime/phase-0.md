@@ -94,12 +94,12 @@ app/
     ├── GuardClockPolicy.kt          luật reset 05:00, chống vặn giờ, trừ giờ giữ phần lẻ ms
     ├── ExemptPackagesPolicy.kt      quy tắc miễn trừ & nhận diện màn hình khóa Family Link
     ├── GuardDecisionEngine.kt       quyết định trừ giờ / hiện màn hình khóa
-    ├── ForegroundAppTracker.kt      xác định ứng dụng đang mở từ UsageEvents
+    ├── ForegroundAppTracker.kt      xác định ứng dụng đang mở từ UsageEvents (lần đầu nhìn lại 24 giờ)
     ├── GuardMethodValidator.kt      kiểm tra dữ liệu đầu vào kênh điều khiển
     ├── GuardStateStore.kt           ví phút nguyên tử, singleton dùng chung
     ├── GuardMethodHandler.kt        cầu nối với Flutter
     ├── GuardPermissionsHelper.kt    kiểm tra và mở trang cài đặt 4 quyền
-    ├── ExemptPackagesResolver.kt    lấy launcher, ứng dụng gọi điện động từ hệ thống
+    ├── ExemptPackagesResolver.kt    lấy launcher mặc định, gọi điện mặc định/hệ thống từ API công khai
     ├── TimeGuardService.kt          foreground service specialUse đếm giờ mỗi 1,5 giây
     ├── OverlayLockManager.kt        màn hình khóa toàn màn hình
     └── BootAndScreenReceiver.kt     tự bật lại sau khởi động máy

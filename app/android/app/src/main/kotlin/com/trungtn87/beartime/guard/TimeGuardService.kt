@@ -281,15 +281,14 @@ class TimeGuardService : Service() {
 
     private fun queryCurrentForegroundApp(nowWallMs: Long): ForegroundApp? {
         val usm = usageStatsManager ?: return lastKnownForegroundApp
-        val beginTime = if (lastEventQueryWallMs <= 0L || lastEventQueryWallMs > nowWallMs) {
-            (nowWallMs - INITIAL_EVENT_LOOKBACK_MS).coerceAtLeast(0L)
-        } else {
-            (lastEventQueryWallMs - EVENT_QUERY_OVERLAP_MS).coerceAtLeast(0L)
-        }
+        val window = ForegroundAppTracker.computeQueryWindow(
+            nowWallMillis = nowWallMs,
+            lastQueryWallMillis = lastEventQueryWallMs,
+        )
 
         val records = mutableListOf<UsageEventRecord>()
         try {
-            val usageEvents = usm.queryEvents(beginTime, nowWallMs)
+            val usageEvents = usm.queryEvents(window.beginTimeMillis, window.endTimeMillis)
             val event = UsageEvents.Event()
             while (usageEvents.hasNextEvent()) {
                 usageEvents.getNextEvent(event)
@@ -303,7 +302,7 @@ class TimeGuardService : Service() {
                     ),
                 )
             }
-            lastEventQueryWallMs = nowWallMs
+            lastEventQueryWallMs = window.endTimeMillis
         } catch (_: SecurityException) {
             return null
         } catch (_: RuntimeException) {
@@ -399,8 +398,6 @@ class TimeGuardService : Service() {
         private const val NOTIFICATION_CHANNEL_ID = "beartime_time_guard"
         private const val NOTIFICATION_ID = 1001
         private const val POLL_INTERVAL_MS = 1_500L
-        private const val INITIAL_EVENT_LOOKBACK_MS = 10 * 60_000L
-        private const val EVENT_QUERY_OVERLAP_MS = 2_000L
 
         fun start(context: Context, resetBaseline: Boolean = false): Boolean {
             val appContext = context.applicationContext

@@ -7,10 +7,10 @@ import org.junit.Test
 class GuardDecisionEngineTest {
     private val exempt = ExemptPackagesPolicy.buildExemptPackages(
         ownPackage = "com.trungtn87.beartime",
-        launcherPackages = setOf("com.vendor.launcher"),
-        dialerAndCallPackages = setOf("com.vendor.dialer"),
-        settingsPackages = setOf("com.android.settings"),
-        permissionControllerPackages = setOf("com.google.android.permissioncontroller"),
+        defaultLauncherPackage = "com.vendor.launcher",
+        defaultDialerPackage = "com.vendor.dialer",
+        systemDialerPackage = "com.vendor.systemdialer",
+        settingsPackage = "com.android.settings",
         installedFamilyLinkPackages = setOf("com.google.android.apps.kidsmanagement.child"),
     )
 

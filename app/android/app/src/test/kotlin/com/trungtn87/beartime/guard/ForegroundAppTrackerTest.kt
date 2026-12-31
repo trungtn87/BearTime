@@ -6,6 +6,50 @@ import org.junit.Test
 
 class ForegroundAppTrackerTest {
     @Test
+    fun firstQueryLooksBack24HoursToCatchLongRunningAppsAfterRestart() {
+        val now = 200_000_000L
+        val window = ForegroundAppTracker.computeQueryWindow(
+            nowWallMillis = now,
+            lastQueryWallMillis = 0L,
+        )
+
+        assertEquals(now - ForegroundAppTracker.INITIAL_LOOKBACK_MS, window.beginTimeMillis)
+        assertEquals(now, window.endTimeMillis)
+        assertEquals(24L * 60L * 60L * 1_000L, window.endTimeMillis - window.beginTimeMillis)
+    }
+
+    @Test
+    fun subsequentQueriesUseShortIncrementalWindowWithOverlap() {
+        val lastQuery = 200_000_000L
+        val now = lastQuery + 1_500L
+        val window = ForegroundAppTracker.computeQueryWindow(
+            nowWallMillis = now,
+            lastQueryWallMillis = lastQuery,
+        )
+
+        assertEquals(lastQuery - ForegroundAppTracker.INCREMENTAL_OVERLAP_MS, window.beginTimeMillis)
+        assertEquals(now, window.endTimeMillis)
+    }
+
+    @Test
+    fun clockRollbackFallsBackToInitial24HourLookbackAndClampsAtZero() {
+        val now = 100_000_000L
+        val window = ForegroundAppTracker.computeQueryWindow(
+            nowWallMillis = now,
+            lastQueryWallMillis = now + 60_000L,
+        )
+        assertEquals(now - ForegroundAppTracker.INITIAL_LOOKBACK_MS, window.beginTimeMillis)
+        assertEquals(now, window.endTimeMillis)
+
+        val clamped = ForegroundAppTracker.computeQueryWindow(
+            nowWallMillis = 5_000L,
+            lastQueryWallMillis = 0L,
+        )
+        assertEquals(0L, clamped.beginTimeMillis)
+        assertEquals(5_000L, clamped.endTimeMillis)
+    }
+
+    @Test
     fun keepsPreviousForegroundAppWhenNoNewEventsArrive() {
         val previous = ForegroundApp("com.google.android.youtube", "PlayerActivity")
 
