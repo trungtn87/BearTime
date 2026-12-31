@@ -15,11 +15,13 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(controlChannel, (call) async {
           recordedCalls.add(call);
+          final args = call.arguments as Map<Object?, Object?>?;
           switch (call.method) {
             case 'addRewardSeconds':
+              final seconds = args!['seconds']! as int;
               return {
-                'remainingSeconds': call.arguments['seconds'] as int,
-                'earnedTodaySeconds': call.arguments['seconds'] as int,
+                'remainingSeconds': seconds,
+                'earnedTodaySeconds': seconds,
                 'usedTodaySeconds': 0,
                 'isForceLocked': false,
                 'lastResetDate': '2026-12-31',
@@ -29,12 +31,12 @@ void main() {
                 'remainingSeconds': 60,
                 'earnedTodaySeconds': 60,
                 'usedTodaySeconds': 0,
-                'isForceLocked': call.arguments['locked'] as bool,
+                'isForceLocked': args!['locked']! as bool,
                 'lastResetDate': '2026-12-31',
               };
             case 'setDebugRemainingSeconds':
               return {
-                'remainingSeconds': call.arguments['seconds'] as int,
+                'remainingSeconds': args!['seconds']! as int,
                 'earnedTodaySeconds': 0,
                 'usedTodaySeconds': 0,
                 'isForceLocked': false,
@@ -141,14 +143,13 @@ void main() {
 
       final routeFuture = bridge.watchNavigationRequests().first;
       const codec = StandardMethodCodec();
-      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            ChannelGuardBridge.controlChannelName,
-            codec.encodeMethodCall(
-              const MethodCall('openRoute', {'route': '/quiz'}),
-            ),
-            (_) {},
-          );
+      ServicesBinding.instance.channelBuffers.push(
+        ChannelGuardBridge.controlChannelName,
+        codec.encodeMethodCall(
+          const MethodCall('openRoute', {'route': '/quiz'}),
+        ),
+        (_) {},
+      );
       expect(await routeFuture, '/quiz');
     },
   );
