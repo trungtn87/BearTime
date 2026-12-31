@@ -15,7 +15,46 @@ abstract final class Routes {
   static const home = '/';
   static const onboarding = '/onboarding';
   static const quiz = '/quiz';
+  static const quizSession = '/quiz/session';
   static const parent = '/parent';
+}
+
+class _QuizFlowObserver extends NavigatorObserver {
+  final _routes = <Route<dynamic>>[];
+
+  bool get isInQuizFlow => _routes.any(
+    (r) =>
+        r.settings.name == Routes.quiz || r.settings.name == Routes.quizSession,
+  );
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.add(route);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+  }
+
+  @override
+  void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    _routes.remove(route);
+  }
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    final index = oldRoute == null ? -1 : _routes.indexOf(oldRoute);
+    if (index >= 0) {
+      if (newRoute != null) {
+        _routes[index] = newRoute;
+      } else {
+        _routes.removeAt(index);
+      }
+    } else if (newRoute != null) {
+      _routes.add(newRoute);
+    }
+  }
 }
 
 class BearTimeApp extends StatefulWidget {
@@ -42,7 +81,13 @@ class BearTimeApp extends StatefulWidget {
 
 class _BearTimeAppState extends State<BearTimeApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
+  final _routeObserver = _QuizFlowObserver();
   StreamSubscription<String>? _navSubscription;
+
+  LearningRepository? _sharedRepository;
+  Future<LearningRepository>? _pendingRepositoryFuture;
+  bool _ownsRepository = false;
+  bool _disposed = false;
 
   @override
   void initState() {
@@ -54,8 +99,47 @@ class _BearTimeAppState extends State<BearTimeApp> {
 
   @override
   void dispose() {
+    _disposed = true;
     _navSubscription?.cancel();
+    if (_ownsRepository && _sharedRepository != null) {
+      unawaited(_sharedRepository!.close());
+      _sharedRepository = null;
+    }
     super.dispose();
+  }
+
+  Future<LearningRepository> _getOrCreateRepository() {
+    final injected = widget.learningRepository;
+    if (injected != null) return Future.value(injected);
+    final existing = _sharedRepository;
+    if (existing != null) return Future.value(existing);
+    final pending = _pendingRepositoryFuture;
+    if (pending != null) return pending;
+
+    final loader =
+        widget.repositoryLoader ??
+        () => LearningRepository.openDefault(now: widget.now);
+    final future = _loadSharedRepository(loader);
+    _pendingRepositoryFuture = future;
+    return future;
+  }
+
+  Future<LearningRepository> _loadSharedRepository(
+    Future<LearningRepository> Function() loader,
+  ) async {
+    try {
+      final repo = await loader();
+      if (_disposed) {
+        unawaited(repo.close());
+        throw StateError('BearTimeApp đã bị đóng.');
+      }
+      _sharedRepository = repo;
+      _ownsRepository = true;
+      return repo;
+    } catch (_) {
+      _pendingRepositoryFuture = null;
+      rethrow;
+    }
   }
 
   void _handleNavigationRequest(String route) {
@@ -63,6 +147,9 @@ class _BearTimeAppState extends State<BearTimeApp> {
     if (navigator == null) return;
     if (route == Routes.home) {
       navigator.popUntil(ModalRoute.withName(Routes.home));
+      return;
+    }
+    if (route == Routes.quiz && _routeObserver.isInQuizFlow) {
       return;
     }
     if (route == Routes.quiz ||
@@ -79,6 +166,7 @@ class _BearTimeAppState extends State<BearTimeApp> {
   Widget build(BuildContext context) {
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      navigatorObservers: [_routeObserver],
       title: 'BearTime',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF8D5A2B)),
@@ -88,8 +176,8 @@ class _BearTimeAppState extends State<BearTimeApp> {
         Routes.onboarding: (_) => OnboardingScreen(guard: widget.guard),
         Routes.quiz: (_) => QuizScreen(
           guard: widget.guard,
-          repository: widget.learningRepository,
-          repositoryLoader: widget.repositoryLoader,
+          repository: widget.learningRepository ?? _sharedRepository,
+          repositoryLoader: _getOrCreateRepository,
           audioPlayer: widget.audioPlayer,
           now: widget.now,
           random: widget.random,

@@ -56,6 +56,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
   bool _finished = false;
   bool _settling = false;
   SessionSettlementResult? _settlement;
+  String? _settlementError;
 
   QuizQuestion get _currentQuestion => widget.questions[_currentIndex];
 
@@ -198,21 +199,30 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     if (!mounted) return;
     setState(() {
       _settling = true;
+      _settlementError = null;
     });
 
-    final result = await widget.repository.settleCompletedSession(
-      sessionId: widget.sessionId,
-      lesson: widget.lesson,
-      attempts: List.unmodifiable(_attempts),
-      startedAt: _startedAt,
-      guard: widget.guard,
-    );
+    try {
+      final result = await widget.repository.settleCompletedSession(
+        sessionId: widget.sessionId,
+        lesson: widget.lesson,
+        attempts: List.unmodifiable(_attempts),
+        startedAt: _startedAt,
+        guard: widget.guard,
+      );
 
-    if (!mounted) return;
-    setState(() {
-      _settling = false;
-      _settlement = result;
-    });
+      if (!mounted) return;
+      setState(() {
+        _settling = false;
+        _settlement = result;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _settling = false;
+        _settlementError = 'Không lưu được kết quả học tập: $error';
+      });
+    }
   }
 
   Future<bool> _confirmExitEarly() async {
@@ -831,7 +841,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     final fastCount = _attempts.where((a) => a.tooFast).length;
     final percent = total == 0 ? 0 : ((correct * 100) / total).round();
 
-    if (_settling || _settlement == null) {
+    if (_settling) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(24),
@@ -851,11 +861,108 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       );
     }
 
+    if (_settlementError != null || _settlement == null) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Card(
+              color: colorScheme.errorContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 56,
+                      color: colorScheme.onErrorContainer,
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      'Không lưu được kết quả',
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Đúng ngay lần đầu: $correct / $total câu ($percent%)',
+                      key: const Key('summary_score_text'),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  _settlementError ?? 'Đã xảy ra lỗi không xác định.',
+                  key: const Key('summary_error_text'),
+                  style: theme.textTheme.bodyLarge,
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                key: const Key('summary_retry_settle_button'),
+                onPressed: _settleReward,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text(
+                  'Thử lại',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                onPressed: () => Navigator.of(context).pop(true),
+                icon: const Icon(Icons.menu_book_rounded),
+                label: const Text(
+                  'Chọn bài khác',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 54,
+              child: OutlinedButton.icon(
+                onPressed: () =>
+                    Navigator.of(context)
+                        .popUntil(ModalRoute.withName(Routes.home)),
+                icon: const Icon(Icons.home_outlined),
+                label: const Text(
+                  'Về màn hình chính',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final settlement = _settlement!;
     final decision = settlement.decision;
     final creditedText = RewardPolicy.formatDurationVi(
       settlement.creditedSeconds,
     );
+    final isRetryableWalletError =
+        settlement.walletError && settlement.canRetryCredit;
+    final isLedgerSyncError =
+        settlement.walletError && !settlement.canRetryCredit;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -863,7 +970,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Card(
-            color: settlement.walletError
+            color: isRetryableWalletError
                 ? colorScheme.errorContainer
                 : (settlement.creditedSeconds > 0
                       ? const Color(0xFFD7F5DC)
@@ -873,13 +980,13 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
               child: Column(
                 children: [
                   Icon(
-                    settlement.walletError
+                    isRetryableWalletError
                         ? Icons.warning_amber_rounded
                         : (decision.passed
                               ? Icons.emoji_events_rounded
                               : Icons.school_rounded),
                     size: 56,
-                    color: settlement.walletError
+                    color: isRetryableWalletError
                         ? colorScheme.onErrorContainer
                         : (settlement.creditedSeconds > 0
                               ? const Color(0xFF15803D)
@@ -887,7 +994,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    settlement.walletError
+                    isRetryableWalletError
                         ? 'Chưa cộng được phút'
                         : '+$creditedText',
                     key: const Key('summary_reward_text'),
@@ -925,28 +1032,37 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    settlement.walletError
+                    isRetryableWalletError
                         ? 'Lỗi cộng phút vào ví'
-                        : 'Chi tiết phần thưởng',
+                        : (isLedgerSyncError
+                              ? 'Lưu sổ cái cục bộ bị lỗi'
+                              : 'Chi tiết phần thưởng'),
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    settlement.walletError
+                    isRetryableWalletError
                         ? 'Không cộng được phút vào ví phút của máy. Phiên học chưa được ghi là đã cộng; bé có thể bấm "Thử cộng lại".'
-                        : decision.explanationVi(
-                            fullRewardSeconds:
-                                widget.repository.rewardPolicy.rewardSeconds,
-                            dailyCapSeconds:
-                                widget.repository.rewardPolicy.dailyCapSeconds,
-                          ),
+                        : (isLedgerSyncError
+                              ? (settlement.walletErrorMessage ??
+                                    'Ví đã được cộng phút nhưng không lưu được sổ cái cục bộ. Không cộng lại để tránh trùng.')
+                              : decision.explanationVi(
+                                  fullRewardSeconds: widget
+                                      .repository
+                                      .rewardPolicy
+                                      .rewardSeconds,
+                                  dailyCapSeconds: widget
+                                      .repository
+                                      .rewardPolicy
+                                      .dailyCapSeconds,
+                                )),
                     key: const Key('summary_reason_text'),
                     style: theme.textTheme.bodyLarge,
                   ),
                   if (settlement.updatedGuardState != null &&
-                      !settlement.walletError) ...[
+                      !isRetryableWalletError) ...[
                     const SizedBox(height: 10),
                     Text(
                       'Ví hiện có: ${settlement.updatedGuardState!.remainingLabel}',
@@ -960,7 +1076,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
               ),
             ),
           ),
-          if (settlement.walletError) ...[
+          if (isRetryableWalletError) ...[
             const SizedBox(height: 16),
             SizedBox(
               height: 56,

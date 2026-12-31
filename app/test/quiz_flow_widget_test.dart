@@ -542,4 +542,244 @@ void main() {
     expect(find.text('+0 phút'), findsOneWidget);
     expect(find.textContaining('5/6'), findsOneWidget);
   });
+
+  testWidgets(
+    'lỗi tải dữ liệu trong _loadInitial hiện lỗi thật kèm nút Thử lại, không biến thành Chưa có gói bài học',
+    (tester) async {
+      final env = await openTestRepo(
+        tester: tester,
+        packages: {'gs1': sampleGrade1UnitsJson()},
+      );
+      final guard = FakeGuardBridge();
+      final audio = FakeLessonAudioPlayer();
+      addTearDown(() async {
+        guard.dispose();
+        await env.repo.close();
+        if (env.tempDir.existsSync()) env.tempDir.deleteSync(recursive: true);
+      });
+
+      var attempts = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuizScreen(
+            guard: guard,
+            audioPlayer: audio,
+            repositoryLoader: () async {
+              attempts += 1;
+              if (attempts == 1) {
+                throw StateError('Loi o cung DB');
+              }
+              return env.repo;
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Chưa có gói bài học'), findsNothing);
+      expect(find.textContaining('Loi o cung DB'), findsOneWidget);
+      expect(find.text('Thử lại'), findsOneWidget);
+
+      await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lớp 1'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'addRewardSeconds đã xong nhưng ghi DB sau cộng lỗi thì không hiện nút Thử cộng lại',
+    (tester) async {
+      var clock = DateTime(2027, 1, 1, 14, 0, 0);
+      final env = (await tester.runAsync(() async {
+        final tempDir = Directory.systemTemp.createTempSync(
+          'beartime_post_db_',
+        );
+        final db = await BearTimeDatabase.open(
+          path: inMemoryDatabasePath,
+          factory: databaseFactoryFfiNoIsolate,
+        );
+        final importer = LessonPackageImporter(
+          database: db,
+          assetSource: InMemoryLessonAssetSource({
+            'gs1': buildFakeLessonZip(sampleGrade1UnitsJson()),
+          }),
+          storageRoot: Directory('${tempDir.path}/lessons'),
+          now: () => clock,
+        );
+        final repo = LearningRepository(
+          database: db,
+          importer: importer,
+          now: () => clock,
+        );
+        await repo.initialize();
+        return (db: db, repo: repo, tempDir: tempDir);
+      }))!;
+      final guard = FakeGuardBridge(
+        initialState: const GuardState(
+          remainingSeconds: 0,
+          earnedTodaySeconds: 0,
+          usedTodaySeconds: 0,
+          isForceLocked: false,
+          lastResetDate: '2027-01-01',
+        ),
+      );
+      final audio = FakeLessonAudioPlayer();
+      addTearDown(() async {
+        guard.dispose();
+        await env.repo.close();
+        if (env.tempDir.existsSync()) env.tempDir.deleteSync(recursive: true);
+      });
+
+      final lesson =
+          (await env.repo.loadCatalogSnapshot()).currentGradeLessons.single;
+      final items = lesson.items.take(6).toList();
+      final questions = [
+        for (final item in items)
+          QuizQuestion(
+            item: item,
+            type: QuestionType.listenAndChoose,
+            choices: [
+              QuizChoice(id: item.id, label: item.viMeaning),
+              const QuizChoice(id: 'x1', label: 'sai 1'),
+              const QuizChoice(id: 'x2', label: 'sai 2'),
+              const QuizChoice(id: 'x3', label: 'sai 3'),
+            ],
+            correctChoiceIndex: 0,
+          ),
+      ];
+
+      await tester.runAsync(() async {
+        await env.db.db.execute('''
+          CREATE TRIGGER fail_post_credit_widget
+          BEFORE UPDATE ON ${BearTimeDatabase.tableStudySessions}
+          BEGIN
+            SELECT RAISE(ABORT, 'ledger_write_failed');
+          END;
+        ''');
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuizSessionScreen(
+            lesson: lesson,
+            questions: questions,
+            sessionId: 'widget_sess_post_db_fail',
+            repository: env.repo,
+            guard: guard,
+            audioPlayer: audio,
+            now: () => clock,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 6; i++) {
+        clock = clock.add(const Duration(seconds: 2));
+        final choice0 = find.byKey(const Key('quiz_choice_0'));
+        await tester.ensureVisible(choice0);
+        await tester.tap(choice0);
+        await tester.pumpAndSettle();
+        final nextBtn = find.byKey(const Key('quiz_next_button'));
+        await tester.ensureVisible(nextBtn);
+        await tester.tap(nextBtn);
+        await tester.pumpAndSettle();
+      }
+
+      expect(guard.rewardCalls, [900]);
+      expect(
+        find.byKey(const Key('summary_retry_credit_button')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'lỗi DB trong _settleReward không xoay mãi mà hiện lỗi thật và nút quay về',
+    (tester) async {
+      var clock = DateTime(2027, 1, 1, 15, 0, 0);
+      final env = await openTestRepo(
+        tester: tester,
+        packages: {'gs1': sampleGrade1UnitsJson()},
+        now: () => clock,
+      );
+      final guard = FakeGuardBridge(
+        initialState: const GuardState(
+          remainingSeconds: 0,
+          earnedTodaySeconds: 0,
+          usedTodaySeconds: 0,
+          isForceLocked: false,
+          lastResetDate: '2027-01-01',
+        ),
+      );
+      final audio = FakeLessonAudioPlayer();
+      addTearDown(() async {
+        guard.dispose();
+        await env.repo.close();
+        if (env.tempDir.existsSync()) env.tempDir.deleteSync(recursive: true);
+      });
+
+      final lesson =
+          (await env.repo.loadCatalogSnapshot()).currentGradeLessons.single;
+      final items = lesson.items.take(6).toList();
+      final questions = [
+        for (final item in items)
+          QuizQuestion(
+            item: item,
+            type: QuestionType.listenAndChoose,
+            choices: [
+              QuizChoice(id: item.id, label: item.viMeaning),
+              const QuizChoice(id: 'x1', label: 'sai 1'),
+              const QuizChoice(id: 'x2', label: 'sai 2'),
+              const QuizChoice(id: 'x3', label: 'sai 3'),
+            ],
+            correctChoiceIndex: 0,
+          ),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: QuizSessionScreen(
+            lesson: lesson,
+            questions: questions,
+            sessionId: 'widget_sess_db_crash',
+            repository: env.repo,
+            guard: guard,
+            audioPlayer: audio,
+            now: () => clock,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (var i = 0; i < 5; i++) {
+        clock = clock.add(const Duration(seconds: 2));
+        final choice0 = find.byKey(const Key('quiz_choice_0'));
+        await tester.ensureVisible(choice0);
+        await tester.tap(choice0);
+        await tester.pumpAndSettle();
+        final nextBtn = find.byKey(const Key('quiz_next_button'));
+        await tester.ensureVisible(nextBtn);
+        await tester.tap(nextBtn);
+        await tester.pumpAndSettle();
+      }
+
+      // Đóng DB trước khi kết thúc câu cuối để kích lỗi trong _settleReward.
+      await tester.runAsync(() => env.repo.close());
+
+      clock = clock.add(const Duration(seconds: 2));
+      final choice0 = find.byKey(const Key('quiz_choice_0'));
+      await tester.ensureVisible(choice0);
+      await tester.tap(choice0);
+      await tester.pumpAndSettle();
+      final nextBtn = find.byKey(const Key('quiz_next_button'));
+      await tester.ensureVisible(nextBtn);
+      await tester.tap(nextBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byKey(const Key('summary_error_text')), findsOneWidget);
+      expect(find.text('Chọn bài khác'), findsOneWidget);
+    },
+  );
 }

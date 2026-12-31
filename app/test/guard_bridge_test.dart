@@ -166,4 +166,72 @@ void main() {
       expect(await routeFuture, '/quiz');
     },
   );
+
+  test('watchState dùng chung một luồng EventChannel: đóng listener thứ hai không làm đứng listener đầu và listener mới nhận ngay giá trị cuối', () async {
+    var listenCount = 0;
+    var cancelCount = 0;
+    MockStreamHandlerEventSink? activeSink;
+
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockStreamHandler(
+          const EventChannel(stateChannelName),
+          MockStreamHandler.inline(
+            onListen: (arguments, events) {
+              listenCount += 1;
+              activeSink = events;
+            },
+            onCancel: (arguments) {
+              cancelCount += 1;
+              activeSink = null;
+            },
+          ),
+        );
+
+    final bridge = ChannelGuardBridge(isDebugMode: true);
+    final received1 = <GuardState>[];
+    final received2 = <GuardState>[];
+
+    final sub1 = bridge.watchState().listen(received1.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(listenCount, 1);
+    expect(activeSink, isNotNull);
+
+    activeSink!.success({
+      'remainingSeconds': 120,
+      'earnedTodaySeconds': 0,
+      'usedTodaySeconds': 0,
+      'isForceLocked': false,
+      'lastResetDate': '2026-12-31',
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(received1.map((s) => s.remainingSeconds), [120]);
+
+    // Listener thứ hai (như QuizScreen) dùng chung luồng và nhận ngay giá trị cuối 120.
+    final sub2 = bridge.watchState().listen(received2.add);
+    await Future<void>.delayed(Duration.zero);
+    expect(listenCount, 1);
+    expect(received2.map((s) => s.remainingSeconds), [120]);
+
+    // Đóng listener thứ hai không được gọi onCancel xuống Kotlin.
+    await sub2.cancel();
+    await Future<void>.delayed(Duration.zero);
+    expect(cancelCount, 0);
+    expect(activeSink, isNotNull);
+
+    // Sự kiện tiếp theo vẫn tới listener đầu (đồng hồ màn hình chính không bị đứng).
+    activeSink!.success({
+      'remainingSeconds': 119,
+      'earnedTodaySeconds': 0,
+      'usedTodaySeconds': 1,
+      'isForceLocked': false,
+      'lastResetDate': '2026-12-31',
+    });
+    await Future<void>.delayed(Duration.zero);
+    expect(received1.map((s) => s.remainingSeconds), [120, 119]);
+
+    // Chỉ khi listener cuối cùng hủy mới hủy xuống EventChannel.
+    await sub1.cancel();
+    await Future<void>.delayed(Duration.zero);
+    expect(cancelCount, 1);
+  });
 }

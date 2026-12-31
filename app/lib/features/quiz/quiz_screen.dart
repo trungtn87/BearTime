@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../app.dart';
 import '../../core/audio/lesson_audio_player.dart';
 import '../../core/content/lesson_planner.dart';
 import '../../core/guard/guard_bridge.dart';
@@ -37,7 +38,6 @@ class QuizScreen extends StatefulWidget {
 
 class _QuizScreenState extends State<QuizScreen> {
   LearningRepository? _repository;
-  bool _ownsRepository = false;
   late final LessonAudioPlayer _audioPlayer;
   bool _ownsAudioPlayer = false;
   late final Stream<GuardState> _guardStream = widget.guard.watchState();
@@ -64,34 +64,35 @@ class _QuizScreenState extends State<QuizScreen> {
     if (_ownsAudioPlayer) {
       unawaited(_audioPlayer.dispose());
     }
-    if (_ownsRepository && _repository != null) {
-      unawaited(_repository!.close());
-    }
     super.dispose();
   }
 
   Future<void> _loadInitial() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _errorMessage = null;
+      });
+    }
     try {
       if (widget.repository != null) {
         _repository = widget.repository;
       } else if (widget.repositoryLoader != null) {
         _repository = await widget.repositoryLoader!();
-        _ownsRepository = true;
       } else {
         _repository = await LearningRepository.openDefault(now: widget.now);
-        _ownsRepository = true;
       }
 
       if (!_repository!.isInitialized) {
         await _repository!.initialize();
       }
       await _refreshCatalog();
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
         _catalog = null;
-        _errorMessage = null;
+        _errorMessage = 'Không thể mở dữ liệu bài học: $error';
       });
     }
   }
@@ -120,11 +121,11 @@ class _QuizScreenState extends State<QuizScreen> {
         _loading = false;
         _errorMessage = null;
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _errorMessage = 'Không tải được danh sách bài học.';
+        _errorMessage = 'Không tải được danh sách bài học: $error';
       });
     }
   }
@@ -157,6 +158,7 @@ class _QuizScreenState extends State<QuizScreen> {
       if (!mounted) return;
       await Navigator.of(context).push<bool>(
         MaterialPageRoute(
+          settings: const RouteSettings(name: Routes.quizSession),
           builder: (_) => QuizSessionScreen(
             lesson: lesson,
             questions: questions,

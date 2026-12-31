@@ -42,6 +42,10 @@ class ChannelGuardBridge implements GuardBridge {
 
   final bool _isDebugMode;
   final _navigationController = StreamController<String>.broadcast();
+  final _stateController = StreamController<GuardState>.broadcast();
+  StreamSubscription<Object?>? _stateChannelSubscription;
+  GuardState? _lastState;
+  int _stateListenerCount = 0;
 
   Future<void> _handleIncomingCall(MethodCall call) async {
     if (call.method == 'openRoute') {
@@ -54,9 +58,57 @@ class ChannelGuardBridge implements GuardBridge {
   }
 
   @override
-  Stream<GuardState> watchState() => _state.receiveBroadcastStream().map(
-    (event) => GuardState.fromMap(event as Map<Object?, Object?>),
-  );
+  Stream<GuardState> watchState() {
+    return Stream<GuardState>.multi((controller) {
+      final cached = _lastState;
+      if (cached != null) {
+        controller.add(cached);
+      }
+      final sub = _stateController.stream.listen(
+        controller.add,
+        onError: controller.addError,
+        onDone: controller.close,
+      );
+      _attachStateChannel();
+      controller.onCancel = () async {
+        await sub.cancel();
+        await _detachStateChannel();
+      };
+    }, isBroadcast: true);
+  }
+
+  void _attachStateChannel() {
+    _stateListenerCount += 1;
+    if (_stateChannelSubscription != null) return;
+    _stateChannelSubscription = _state.receiveBroadcastStream().listen(
+      (event) {
+        final state = GuardState.fromMap(event as Map<Object?, Object?>);
+        _lastState = state;
+        if (!_stateController.isClosed) {
+          _stateController.add(state);
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (!_stateController.isClosed) {
+          _stateController.addError(error, stackTrace);
+        }
+      },
+      onDone: () {
+        _stateChannelSubscription = null;
+      },
+    );
+  }
+
+  Future<void> _detachStateChannel() async {
+    if (_stateListenerCount > 0) {
+      _stateListenerCount -= 1;
+    }
+    if (_stateListenerCount == 0 && _stateChannelSubscription != null) {
+      final sub = _stateChannelSubscription;
+      _stateChannelSubscription = null;
+      await sub?.cancel();
+    }
+  }
 
   @override
   Stream<String> watchNavigationRequests() => _navigationController.stream;

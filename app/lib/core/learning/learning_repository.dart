@@ -49,6 +49,7 @@ class SessionSettlementResult {
     required this.creditedSeconds,
     required this.alreadySettled,
     required this.walletError,
+    this.canRetryCredit = false,
     this.walletErrorMessage,
     this.updatedGuardState,
   });
@@ -58,6 +59,7 @@ class SessionSettlementResult {
   final int creditedSeconds;
   final bool alreadySettled;
   final bool walletError;
+  final bool canRetryCredit;
   final String? walletErrorMessage;
   final GuardState? updatedGuardState;
 }
@@ -79,6 +81,7 @@ class LearningRepository {
   final DateTime Function() _now;
 
   final _inFlightSettlements = <String, Future<SessionSettlementResult>>{};
+  Future<LessonImportReport>? _inFlightInit;
   bool _initialized = false;
   List<LearningUnit> _units = const [];
   List<LearningItem> _allItems = const [];
@@ -109,11 +112,23 @@ class LearningRepository {
   }
 
   /// Giải nén các gói bài học (nếu chưa nạp hoặc lần trước dở dang) và đọc danh mục từ SQLite.
-  Future<LessonImportReport> initialize() async {
-    final report = await _importer.importAllIfNeeded();
-    await _reloadCatalogFromDb();
-    _initialized = true;
-    return report;
+  Future<LessonImportReport> initialize() {
+    final existing = _inFlightInit;
+    if (existing != null) return existing;
+    final future = _initializeInternal();
+    _inFlightInit = future;
+    return future;
+  }
+
+  Future<LessonImportReport> _initializeInternal() async {
+    try {
+      final report = await _importer.importAllIfNeeded();
+      await _reloadCatalogFromDb();
+      _initialized = true;
+      return report;
+    } finally {
+      _inFlightInit = null;
+    }
   }
 
   Future<void> _ensureInitialized() async {
@@ -231,10 +246,17 @@ class LearningRepository {
   Future<Map<String, int>> getTodayPassCounts(String guardDay) async {
     final rows = await _database.db.rawQuery(
       '''
-      SELECT lesson_id, COUNT(*) AS pass_count
-      FROM ${BearTimeDatabase.tableStudySessions}
-      WHERE guard_day = ? AND passed = 1 AND reward_reason != 'wallet_error'
-      GROUP BY lesson_id
+      SELECT s.lesson_id, COUNT(*) AS pass_count
+      FROM ${BearTimeDatabase.tableStudySessions} s
+      WHERE s.guard_day = ? AND s.passed = 1
+        AND (
+          s.reward_reason != 'wallet_error'
+          OR EXISTS (
+            SELECT 1 FROM ${BearTimeDatabase.tableWalletLedger} wl
+            WHERE wl.session_id = s.id AND wl.status IN ('credited', 'pending')
+          )
+        )
+      GROUP BY s.lesson_id
       ''',
       [guardDay],
     );
@@ -423,7 +445,7 @@ class LearningRepository {
     final existing = _inFlightSettlements[sessionId];
     if (existing != null) return existing;
 
-    final future = _settleCompletedSessionInternal(
+    final future = _runInFlightSettlement(
       sessionId: sessionId,
       lesson: lesson,
       attempts: attempts,
@@ -431,8 +453,27 @@ class LearningRepository {
       guard: guard,
     );
     _inFlightSettlements[sessionId] = future;
-    future.whenComplete(() => _inFlightSettlements.remove(sessionId));
     return future;
+  }
+
+  Future<SessionSettlementResult> _runInFlightSettlement({
+    required String sessionId,
+    required StudyLesson lesson,
+    required List<QuestionAttempt> attempts,
+    required DateTime startedAt,
+    required GuardBridge guard,
+  }) async {
+    try {
+      return await _settleCompletedSessionInternal(
+        sessionId: sessionId,
+        lesson: lesson,
+        attempts: attempts,
+        startedAt: startedAt,
+        guard: guard,
+      );
+    } finally {
+      _inFlightSettlements.remove(sessionId);
+    }
   }
 
   Future<SessionSettlementResult> _settleCompletedSessionInternal({
@@ -447,45 +488,55 @@ class LearningRepository {
     final firstTryCorrect = attempts.where((a) => a.firstTryCorrect).length;
     final fastGuessCount = attempts.where((a) => a.tooFast).length;
 
-    // 1. Kiểm tra sổ cái: nếu phiên này đã được cộng phút trước đó -> trả lại ngay, tuyệt đối không cộng trùng.
+    // 1. Kiểm tra sổ cái: nếu phiên này đã ở trạng thái 'credited' hoặc 'pending'
+    //    -> trả lại ngay, TUYỆT ĐỐI không gọi addRewardSeconds lần nữa để tránh cộng trùng.
     final ledgerRows = await _database.db.query(
       BearTimeDatabase.tableWalletLedger,
-      where: 'session_id = ? AND status = ?',
-      whereArgs: [sessionId, 'credited'],
+      where: 'session_id = ?',
+      whereArgs: [sessionId],
       limit: 1,
     );
     if (ledgerRows.isNotEmpty) {
-      final creditedSeconds = (ledgerRows.first['seconds']! as num).toInt();
-      final guardDay = ledgerRows.first['guard_day']! as String;
-      final priorPasses = await _countPriorPasses(
-        lessonId: lesson.id,
-        guardDay: guardDay,
-        excludeSessionId: sessionId,
-      );
-      final cachedDecision = rewardPolicy.evaluate(
-        totalQuestions: totalQuestions,
-        firstTryCorrect: firstTryCorrect,
-        priorPassesToday: priorPasses,
-        earnedTodaySeconds: 0,
-      );
-      return SessionSettlementResult(
-        sessionId: sessionId,
-        decision: RewardDecision(
-          passed: cachedDecision.passed,
+      final row = ledgerRows.first;
+      final status = row['status']! as String;
+      if (status == 'credited' || status == 'pending') {
+        final creditedSeconds = (row['seconds']! as num).toInt();
+        final guardDay = row['guard_day']! as String;
+        final priorPasses = await _countPriorPasses(
+          lessonId: lesson.id,
+          guardDay: guardDay,
+          excludeSessionId: sessionId,
+        );
+        final cachedDecision = rewardPolicy.evaluate(
           totalQuestions: totalQuestions,
           firstTryCorrect: firstTryCorrect,
-          requiredCorrect: cachedDecision.requiredCorrect,
           priorPassesToday: priorPasses,
-          repeatMultiplier: cachedDecision.repeatMultiplier,
-          secondsBeforeCap: cachedDecision.secondsBeforeCap,
-          remainingDailyCapSeconds: creditedSeconds,
-          awardedSeconds: creditedSeconds,
-          reason: cachedDecision.reason,
-        ),
-        creditedSeconds: creditedSeconds,
-        alreadySettled: true,
-        walletError: false,
-      );
+          earnedTodaySeconds: 0,
+        );
+        final isPending = status == 'pending';
+        return SessionSettlementResult(
+          sessionId: sessionId,
+          decision: RewardDecision(
+            passed: cachedDecision.passed,
+            totalQuestions: totalQuestions,
+            firstTryCorrect: firstTryCorrect,
+            requiredCorrect: cachedDecision.requiredCorrect,
+            priorPassesToday: priorPasses,
+            repeatMultiplier: cachedDecision.repeatMultiplier,
+            secondsBeforeCap: cachedDecision.secondsBeforeCap,
+            remainingDailyCapSeconds: creditedSeconds,
+            awardedSeconds: creditedSeconds,
+            reason: cachedDecision.reason,
+          ),
+          creditedSeconds: creditedSeconds,
+          alreadySettled: true,
+          walletError: isPending,
+          canRetryCredit: false,
+          walletErrorMessage: isPending
+              ? 'Phiên học đã gửi cộng phút trước đó nhưng chưa lưu xong sổ cái cục bộ. Không cộng lại để tránh trùng.'
+              : null,
+        );
+      }
     }
 
     // 2. Lấy trạng thái ví hiện tại từ Kotlin để tính trần 3600s/ngày theo `earnedTodaySeconds`.
@@ -523,6 +574,7 @@ class LearningRepository {
         creditedSeconds: 0,
         alreadySettled: false,
         walletError: true,
+        canRetryCredit: true,
         walletErrorMessage: 'Không đọc được ví phút từ hệ thống ($error).',
       );
     }
@@ -567,26 +619,58 @@ class LearningRepository {
         creditedSeconds: 0,
         alreadySettled: false,
         walletError: false,
+        canRetryCredit: false,
         updatedGuardState: guardState,
       );
     }
 
-    // 4. Cộng phút qua Kotlin (nơi duy nhất giữ ví). Lỗi thì KHÔNG ghi wallet_ledger.
-    try {
-      final updatedState = await guard.addRewardSeconds(
-        decision.awardedSeconds,
-      );
+    // 4. Ghi ledger 'pending' TRƯỚC khi gọi Kotlin để chặn tuyệt đối cộng trùng nếu bước lưu sau cộng gặp lỗi.
+    await _database.db.insert(BearTimeDatabase.tableWalletLedger, {
+      'session_id': sessionId,
+      'lesson_id': lesson.id,
+      'guard_day': guardDay,
+      'seconds': decision.awardedSeconds,
+      'status': 'pending',
+      'created_at_ms': now.millisecondsSinceEpoch,
+      'note': decision.reason.name,
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
 
+    // 5. Cộng phút qua Kotlin (nơi duy nhất giữ ví). Chỉ lỗi từ Kotlin mới gỡ 'pending' và cho thử lại.
+    late final GuardState updatedState;
+    try {
+      updatedState = await guard.addRewardSeconds(decision.awardedSeconds);
+    } catch (error) {
+      try {
+        await _database.db.delete(
+          BearTimeDatabase.tableWalletLedger,
+          where: 'session_id = ? AND status = ?',
+          whereArgs: [sessionId, 'pending'],
+        );
+      } catch (_) {
+        // Nếu DB cũng lỗi khi dọn 'pending', giữ nguyên để fail-closed (không cộng trùng).
+      }
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: decision,
+        creditedSeconds: 0,
+        alreadySettled: false,
+        walletError: true,
+        canRetryCredit: true,
+        walletErrorMessage: 'Không cộng được phút vào ví ($error).',
+        updatedGuardState: guardState,
+      );
+    }
+
+    // 6. Kotlin đã cộng thành công -> chốt 'credited' và cập nhật study_sessions.
+    //    Nếu bước ghi DB này lỗi thì giữ nguyên 'pending' và KHÔNG cho cộng lại nữa.
+    try {
       await _database.db.transaction((txn) async {
-        await txn.insert(BearTimeDatabase.tableWalletLedger, {
-          'session_id': sessionId,
-          'lesson_id': lesson.id,
-          'guard_day': guardDay,
-          'seconds': decision.awardedSeconds,
-          'status': 'credited',
-          'created_at_ms': now.millisecondsSinceEpoch,
-          'note': decision.reason.name,
-        }, conflictAlgorithm: ConflictAlgorithm.abort);
+        await txn.update(
+          BearTimeDatabase.tableWalletLedger,
+          {'status': 'credited', 'note': decision.reason.name},
+          where: 'session_id = ?',
+          whereArgs: [sessionId],
+        );
         await txn.update(
           BearTimeDatabase.tableStudySessions,
           {
@@ -604,17 +688,20 @@ class LearningRepository {
         creditedSeconds: decision.awardedSeconds,
         alreadySettled: false,
         walletError: false,
+        canRetryCredit: false,
         updatedGuardState: updatedState,
       );
     } catch (error) {
       return SessionSettlementResult(
         sessionId: sessionId,
         decision: decision,
-        creditedSeconds: 0,
+        creditedSeconds: decision.awardedSeconds,
         alreadySettled: false,
         walletError: true,
-        walletErrorMessage: 'Không cộng được phút vào ví ($error).',
-        updatedGuardState: guardState,
+        canRetryCredit: false,
+        walletErrorMessage:
+            'Ví đã được cộng phút nhưng không lưu được sổ cái cục bộ ($error). Không cộng lại để tránh trùng.',
+        updatedGuardState: updatedState,
       );
     }
   }
@@ -690,9 +777,16 @@ class LearningRepository {
     final rows = await _database.db.rawQuery(
       '''
       SELECT COUNT(*) AS cnt
-      FROM ${BearTimeDatabase.tableStudySessions}
-      WHERE lesson_id = ? AND guard_day = ? AND passed = 1
-        AND reward_reason != 'wallet_error' AND id != ?
+      FROM ${BearTimeDatabase.tableStudySessions} s
+      WHERE s.lesson_id = ? AND s.guard_day = ? AND s.passed = 1
+        AND s.id != ?
+        AND (
+          s.reward_reason != 'wallet_error'
+          OR EXISTS (
+            SELECT 1 FROM ${BearTimeDatabase.tableWalletLedger} wl
+            WHERE wl.session_id = s.id AND wl.status IN ('credited', 'pending')
+          )
+        )
       ''',
       [lessonId, guardDay, excludeSessionId],
     );

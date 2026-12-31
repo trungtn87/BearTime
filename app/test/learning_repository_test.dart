@@ -271,6 +271,7 @@ void main() {
       guard: guard,
     );
     expect(failedCredit.walletError, isTrue);
+    expect(failedCredit.canRetryCredit, isTrue);
     expect(failedCredit.creditedSeconds, 0);
     expect(guard.rewardCalls, isEmpty);
     expect(await env.db.db.query(BearTimeDatabase.tableWalletLedger), isEmpty);
@@ -341,5 +342,83 @@ void main() {
     );
     expect(nextDayCapped.creditedSeconds, 600);
     expect(guard.rewardCalls, [900, 270, 600]);
+  });
+
+  test('ghi ledger pending trước khi cộng: addRewardSeconds xong mà DB lỗi thì không cộng trùng khi gọi lại', () async {
+    final clock = DateTime(2027, 1, 1, 10, 0);
+    final env = await createRepo(
+      packagesJson: {'gs1': sampleGrade1UnitsJson()},
+      now: () => clock,
+    );
+    final guard = FakeGuardBridge(
+      initialState: const GuardState(
+        remainingSeconds: 0,
+        earnedTodaySeconds: 0,
+        usedTodaySeconds: 0,
+        isForceLocked: false,
+        lastResetDate: '2027-01-01',
+      ),
+    );
+    addTearDown(() async {
+      guard.dispose();
+      await env.repo.close();
+      await env.tempDir.delete(recursive: true);
+    });
+
+    await env.repo.initialize();
+    final lesson =
+        (await env.repo.loadCatalogSnapshot()).currentGradeLessons.single;
+    final perfectAttempts = [
+      for (final item in lesson.items)
+        QuestionAttempt(
+          itemId: item.id,
+          type: QuestionType.listenAndChoose,
+          firstTryCorrect: true,
+          tooFast: false,
+          answerDuration: const Duration(seconds: 3),
+        ),
+    ];
+
+    // Cài trigger làm hỏng giao dịch cập nhật sau khi Kotlin addRewardSeconds đã thành công.
+    await env.db.db.execute('''
+        CREATE TRIGGER fail_post_credit_update
+        BEFORE UPDATE ON ${BearTimeDatabase.tableStudySessions}
+        BEGIN
+          SELECT RAISE(ABORT, 'simulated_post_credit_db_failure');
+        END;
+      ''');
+
+    final firstResult = await env.repo.settleCompletedSession(
+      sessionId: 'sess_post_credit_db_fail',
+      lesson: lesson,
+      attempts: perfectAttempts,
+      startedAt: clock.subtract(const Duration(minutes: 2)),
+      guard: guard,
+    );
+    expect(guard.rewardCalls, [900]);
+    expect(firstResult.walletError, isTrue);
+    expect(firstResult.canRetryCredit, isFalse);
+
+    final ledgerRows = await env.db.db.query(
+      BearTimeDatabase.tableWalletLedger,
+      where: 'session_id = ?',
+      whereArgs: ['sess_post_credit_db_fail'],
+    );
+    expect(ledgerRows, hasLength(1));
+    expect(ledgerRows.first['status'], 'pending');
+
+    // Gỡ trigger (DB hồi phục) và thử gọi settle lại -> TUYỆT ĐỐI không được gọi addRewardSeconds lần 2.
+    await env.db.db.execute('DROP TRIGGER fail_post_credit_update');
+
+    final retryResult = await env.repo.settleCompletedSession(
+      sessionId: 'sess_post_credit_db_fail',
+      lesson: lesson,
+      attempts: perfectAttempts,
+      startedAt: clock.subtract(const Duration(minutes: 2)),
+      guard: guard,
+    );
+    expect(guard.rewardCalls, [900]);
+    expect(retryResult.alreadySettled, isTrue);
+    expect(retryResult.canRetryCredit, isFalse);
   });
 }
