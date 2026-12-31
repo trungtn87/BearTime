@@ -1,0 +1,20 @@
+## 1
+the UK|London is in the UK.|Luân Đôn ở Vương quốc Anh.
+the USA|He comes from the USA.|Cậu ấy đến từ nước Mỹ.
+Italy|Pizza comes from Italy.|Bánh pi-za bắt nguồn từ Ý.
+## 3
+math|I like math.|Tớ thích môn Toán.
+## 4
+table|The vase is on the table.|Lọ hoa ở trên bàn.
+## 5
+tennis|She plays tennis on Sunday.|Chủ nhật bạn ấy chơi quần vợt.
+hitting|He is hitting the ball.|Cậu ấy đang đánh bóng.
+kicking|The boy is kicking the ball.|Cậu bé đang đá bóng.
+catching|She is catching the ball.|Bạn ấy đang bắt bóng.
+throwing|I am throwing the ball.|Tớ đang ném bóng.
+## 6
+sweater|Wear a sweater. It is cold.|Mặc áo len vào. Trời lạnh đấy.
+belt|Dad wears a black belt.|Bố đeo thắt lưng đen.
+## 7
+marble|I have a blue marble.|Tớ có một viên bi xanh.
+block|Put the red block on top.|Đặt khối gỗ đỏ lên trên.

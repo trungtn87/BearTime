@@ -1,0 +1,31 @@
+## 1
+sad|He is sad today.|Hôm nay cậu ấy buồn.
+great|I feel great!|Tớ thấy tuyệt vời!
+scared|The girl is scared of the dark.|Cô bé sợ bóng tối.
+bored|I am bored at home.|Ở nhà tớ thấy chán.
+hungry|I am hungry. Let's eat.|Tớ đói rồi. Mình ăn đi.
+thirsty|Are you thirsty?|Bạn có khát không?
+## 2
+rectangle|The door is a rectangle.|Cái cửa có hình chữ nhật.
+## 3
+eleven|There are eleven players.|Có mười một cầu thủ.
+twelve|A year has twelve months.|Một năm có mười hai tháng.
+thirteen|My cousin is thirteen.|Anh họ tớ mười ba tuổi.
+fourteen|I count fourteen stars.|Tớ đếm được mười bốn ngôi sao.
+fifteen|The lesson starts in fifteen minutes.|Mười lăm phút nữa vào học.
+sixteen|She has sixteen crayons.|Bạn ấy có mười sáu cái bút sáp.
+seventeen|There are seventeen apples.|Có mười bảy quả táo.
+eighteen|My sister is eighteen.|Chị tớ mười tám tuổi.
+nineteen|I see nineteen birds.|Tớ thấy mười chín con chim.
+twenty|Our class has twenty chairs.|Lớp tớ có hai mươi cái ghế.
+## 5
+soccer|The boys play soccer.|Các bạn trai chơi bóng đá.
+tag|Let's play tag.|Mình chơi đuổi bắt đi.
+hopscotch|The girls play hopscotch.|Các bạn gái chơi nhảy lò cò.
+hide and seek|We play hide and seek.|Chúng tớ chơi trốn tìm.
+## 7
+pants|His pants are black.|Quần của cậu ấy màu đen.
+## 9
+count numbers|We count numbers in class.|Chúng tớ đếm số trên lớp.
+spell words|I can spell words in English.|Tớ đánh vần được từ tiếng Anh.
+erase the board|Please erase the board.|Em hãy lau bảng.

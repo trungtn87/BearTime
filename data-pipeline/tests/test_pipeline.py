@@ -3,7 +3,15 @@ import unittest
 from pathlib import Path
 
 from check_data import check_units
-from extract_global_success import build_grade, find_blank, parse_sentences, parse_titles, parse_words
+from extract_global_success import (
+    build_units,
+    find_blank,
+    number_units,
+    parse_ilearn,
+    parse_sentences,
+    parse_titles,
+    parse_words,
+)
 
 SCHEMA = json.loads(
     (Path(__file__).parents[1] / "schema" / "unit.schema.json").read_text(encoding="utf-8")
@@ -14,7 +22,8 @@ SENTENCES = "## 1\nball|I have a ball.|Tớ có bóng.\nice cream|Ice cream is c
 
 
 def build(sentences=SENTENCES):
-    return build_grade(1, parse_words(WORDS), parse_titles(TITLES)[1], parse_sentences(sentences))
+    units = number_units(parse_words(WORDS), parse_titles(TITLES)[1])
+    return build_units(1, "gs", "Global Success", units, parse_sentences(sentences))
 
 
 class PipelineTest(unittest.TestCase):
@@ -39,6 +48,16 @@ class PipelineTest(unittest.TestCase):
         units = build()
         units[0]["items"][1]["id"] = units[0]["items"][0]["id"]
         self.assertIn("gs1_u01_01: trùng id", check_units(units, SCHEMA))
+
+    def test_smart_start_keeps_only_new_words(self):
+        rows = [
+            {"grade": "1", "unit_number": "0", "unit_title": "Start", "english": w, "vietnamese": "x"}
+            for w in ("I.T.", "eraser", "Eraser")
+        ]
+        units = parse_ilearn(rows, known=["IT"])[1]
+        self.assertEqual(units, [(0, "Start", [("eraser", "x")])])
+        built = build_units(1, "ss", "i-Learn Smart Start", units, {(0, "eraser"): ("An eraser.", "x")})
+        self.assertEqual(check_units(built, SCHEMA), [])
 
 
 if __name__ == "__main__":
