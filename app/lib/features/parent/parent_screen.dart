@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Phase 4: mã PIN, chọn ứng dụng, nhập gói bài học, báo cáo Telegram.
+/// Phase 4: mã PIN, khóa máy ngay, nhập gói bài học, báo cáo Telegram.
 class ParentScreen extends StatelessWidget {
   const ParentScreen({super.key});
 

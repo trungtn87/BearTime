@@ -1,12 +1,16 @@
 package com.trungtn87.beartime.guard
 
 import android.content.Context
+import android.content.SharedPreferences
+import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArraySet
 
 data class GuardState(
     val remainingSeconds: Int,
     val earnedTodaySeconds: Int,
     val usedTodaySeconds: Int,
     val isForceLocked: Boolean,
+    val lastResetDate: String = "",
 ) {
     /** Tên khóa phải khớp với `GuardState.fromMap` bên Dart. */
     fun toMap(): Map<String, Any> = mapOf(
@@ -14,21 +18,230 @@ data class GuardState(
         "earnedTodaySeconds" to earnedTodaySeconds,
         "usedTodaySeconds" to usedTodaySeconds,
         "isForceLocked" to isForceLocked,
+        "lastResetDate" to lastResetDate,
     )
+}
+
+/** Giao diện lưu trữ tối giản để `GuardStateStore` kiểm thử được trên JVM. */
+internal interface GuardStorageBackend {
+    fun read(): GuardWalletSnapshot
+    fun writeAtomic(snapshot: GuardWalletSnapshot)
+}
+
+private class SharedPrefsGuardBackend(
+    private val prefs: SharedPreferences,
+) : GuardStorageBackend {
+    override fun read(): GuardWalletSnapshot = GuardWalletSnapshot(
+        state = GuardState(
+            remainingSeconds = prefs.getInt(KEY_REMAINING_SECONDS, 0).coerceAtLeast(0),
+            earnedTodaySeconds = prefs.getInt(KEY_EARNED_TODAY_SECONDS, 0).coerceAtLeast(0),
+            usedTodaySeconds = prefs.getInt(KEY_USED_TODAY_SECONDS, 0).coerceAtLeast(0),
+            isForceLocked = prefs.getBoolean(KEY_IS_FORCE_LOCKED, false),
+            lastResetDate = prefs.getString(KEY_LAST_RESET_DATE, "") ?: "",
+        ),
+        remainderMillis = prefs.getLong(KEY_REMAINDER_MILLIS, 0L).coerceIn(0L, 999L),
+    )
+
+    override fun writeAtomic(snapshot: GuardWalletSnapshot) {
+        prefs.edit()
+            .putInt(KEY_REMAINING_SECONDS, snapshot.state.remainingSeconds)
+            .putInt(KEY_EARNED_TODAY_SECONDS, snapshot.state.earnedTodaySeconds)
+            .putInt(KEY_USED_TODAY_SECONDS, snapshot.state.usedTodaySeconds)
+            .putBoolean(KEY_IS_FORCE_LOCKED, snapshot.state.isForceLocked)
+            .putString(KEY_LAST_RESET_DATE, snapshot.state.lastResetDate)
+            .putLong(KEY_REMAINDER_MILLIS, snapshot.remainderMillis)
+            .commit()
+    }
+
+    companion object {
+        private const val KEY_REMAINING_SECONDS = "remainingSeconds"
+        private const val KEY_EARNED_TODAY_SECONDS = "earnedTodaySeconds"
+        private const val KEY_USED_TODAY_SECONDS = "usedTodaySeconds"
+        private const val KEY_IS_FORCE_LOCKED = "isForceLocked"
+        private const val KEY_LAST_RESET_DATE = "lastResetDate"
+        private const val KEY_REMAINDER_MILLIS = "remainderMillis"
+    }
 }
 
 /**
  * Nơi duy nhất giữ ví phút.
  *
- * TODO(Phase 2): ghi nguyên tử, monitoredPackages, lastResetDate và reset lúc 05:00.
+ * Dùng một instance duy nhất (`getInstance`) cho cả `TimeGuardService` và Flutter.
+ * Mọi thao tác đọc-sửa-ghi đều đồng bộ qua khóa nội bộ và ghi nguyên tử trong một giao dịch.
  */
-class GuardStateStore(context: Context) {
-    private val prefs = context.getSharedPreferences("guard_state", Context.MODE_PRIVATE)
+class GuardStateStore internal constructor(
+    private val backend: GuardStorageBackend,
+    private val zoneIdProvider: () -> ZoneId = { ZoneId.systemDefault() },
+) {
+    private val lock = Any()
+    private val listeners = CopyOnWriteArraySet<(GuardState) -> Unit>()
 
-    fun load() = GuardState(
-        remainingSeconds = prefs.getInt("remainingSeconds", 0),
-        earnedTodaySeconds = prefs.getInt("earnedTodaySeconds", 0),
-        usedTodaySeconds = prefs.getInt("usedTodaySeconds", 0),
-        isForceLocked = prefs.getBoolean("isForceLocked", false),
-    )
+    @Volatile
+    private var cached: GuardWalletSnapshot? = null
+
+    fun addListener(listener: (GuardState) -> Unit) {
+        listeners.add(listener)
+    }
+
+    fun removeListener(listener: (GuardState) -> Unit) {
+        listeners.remove(listener)
+    }
+
+    fun load(nowWallMillis: Long = System.currentTimeMillis()): GuardState {
+        var notifyState: GuardState? = null
+        val result = synchronized(lock) {
+            val current = readLocked()
+            val (afterReset, changed) = GuardClockPolicy.applyDailyResetIfNeeded(
+                snapshot = current,
+                wallTimeMillis = nowWallMillis,
+                zoneId = zoneIdProvider(),
+            )
+            if (changed) {
+                writeLocked(afterReset)
+                if (afterReset.state != current.state) {
+                    notifyState = afterReset.state
+                }
+            }
+            afterReset.state
+        }
+        notifyState?.let(::notifyListeners)
+        return result
+    }
+
+    fun addRewardSeconds(
+        seconds: Int,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardState {
+        require(seconds > 0) { "seconds must be positive" }
+        val updatedState = synchronized(lock) {
+            val base = ensureResetLocked(nowWallMillis)
+            val updated = base.copy(
+                state = base.state.copy(
+                    remainingSeconds = base.state.remainingSeconds + seconds,
+                    earnedTodaySeconds = base.state.earnedTodaySeconds + seconds,
+                ),
+            )
+            writeLocked(updated)
+            updated.state
+        }
+        notifyListeners(updatedState)
+        return updatedState
+    }
+
+    fun setForceLocked(
+        locked: Boolean,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardState {
+        var shouldNotify = false
+        val updatedState = synchronized(lock) {
+            val before = readLocked()
+            val base = ensureResetLocked(nowWallMillis)
+            val updated = base.copy(
+                state = base.state.copy(isForceLocked = locked),
+            )
+            if (updated != before) {
+                writeLocked(updated)
+            }
+            shouldNotify = updated.state != before.state
+            updated.state
+        }
+        if (shouldNotify) {
+            notifyListeners(updatedState)
+        }
+        return updatedState
+    }
+
+    fun setDebugRemainingSeconds(
+        seconds: Int,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardState {
+        require(seconds >= 0) { "seconds must be non-negative" }
+        val updatedState = synchronized(lock) {
+            val base = ensureResetLocked(nowWallMillis)
+            val updated = base.copy(
+                state = base.state.copy(remainingSeconds = seconds),
+                remainderMillis = 0L,
+            )
+            writeLocked(updated)
+            updated.state
+        }
+        notifyListeners(updatedState)
+        return updatedState
+    }
+
+    fun deductElapsedMillis(
+        deltaElapsedMillis: Long,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardState {
+        var shouldNotify = false
+        val resultState = synchronized(lock) {
+            val before = readLocked()
+            val base = ensureResetLocked(nowWallMillis)
+            val (afterDeduct, _) = GuardClockPolicy.applyUsageDeduction(
+                snapshot = base,
+                deltaElapsedMillis = deltaElapsedMillis,
+            )
+            if (afterDeduct != before) {
+                writeLocked(afterDeduct)
+            }
+            shouldNotify = afterDeduct.state != before.state
+            afterDeduct.state
+        }
+        if (shouldNotify) {
+            notifyListeners(resultState)
+        }
+        return resultState
+    }
+
+    private fun readLocked(): GuardWalletSnapshot {
+        val current = cached
+        if (current != null) return current
+        val loaded = backend.read()
+        cached = loaded
+        return loaded
+    }
+
+    private fun writeLocked(snapshot: GuardWalletSnapshot) {
+        backend.writeAtomic(snapshot)
+        cached = snapshot
+    }
+
+    private fun ensureResetLocked(nowWallMillis: Long): GuardWalletSnapshot {
+        val current = readLocked()
+        val (afterReset, changed) = GuardClockPolicy.applyDailyResetIfNeeded(
+            snapshot = current,
+            wallTimeMillis = nowWallMillis,
+            zoneId = zoneIdProvider(),
+        )
+        if (changed) {
+            writeLocked(afterReset)
+        }
+        return afterReset
+    }
+
+    private fun notifyListeners(state: GuardState) {
+        for (listener in listeners) {
+            listener(state)
+        }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "guard_state"
+
+        @Volatile
+        private var instance: GuardStateStore? = null
+
+        fun getInstance(context: Context): GuardStateStore {
+            return instance ?: synchronized(this) {
+                instance ?: GuardStateStore(
+                    backend = SharedPrefsGuardBackend(
+                        context.applicationContext.getSharedPreferences(
+                            PREFS_NAME,
+                            Context.MODE_PRIVATE,
+                        ),
+                    ),
+                ).also { instance = it }
+            }
+        }
+    }
 }

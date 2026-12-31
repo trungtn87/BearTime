@@ -9,6 +9,12 @@ StudyOnTV `a5f1582`, vuong-quoc-hoc-vui `ff32806`, Mindful `b6eb68d`.
 Kotlin giữ ví phút và khóa máy; Flutter lo giao diện, bài học và lịch sử.
 Mindful cũng dùng Flutter + Kotlin nên cách chia lớp tham khảo được trực tiếp.
 
+## Phân vai với Google Family Link
+
+- **Google Family Link** lo khung giờ được dùng máy, giờ đi ngủ, cho phép/chặn và giám sát từng ứng dụng.
+- **BearTime** chỉ kiểm soát số phút được dùng bên trong khung giờ đó: còn phút thì dùng, hết phút thì khóa, học bài để có thêm phút.
+- BearTime không làm lịch khung giờ, không làm danh sách chọn/chặn từng ứng dụng (`monitoredPackages` và `getInstalledApps` bị loại khỏi thiết kế) và không đọc hay điều khiển Family Link. Mọi ứng dụng ngoài danh sách miễn trừ hệ thống (BearTime, launcher mặc định, ứng dụng gọi điện/màn hình cuộc gọi mặc định, Cài đặt, SystemUI, trình cấp quyền, Family Link nếu cài trên máy) đều được tính giờ.
+
 ## Kết quả khảo sát
 
 ### StudyOnTV
@@ -85,22 +91,29 @@ app/
 │       ├── quiz/                    (Phase 3) ba dạng bài
 │       └── parent/                  (Phase 4) khu vực phụ huynh
 └── android/app/src/main/kotlin/com/trungtn87/beartime/guard/
-    ├── GuardStateStore.kt           ví phút, nơi lưu duy nhất
+    ├── GuardClockPolicy.kt          luật reset 05:00, chống vặn giờ, trừ giờ giữ phần lẻ ms
+    ├── ExemptPackagesPolicy.kt      quy tắc miễn trừ & nhận diện màn hình khóa Family Link
+    ├── GuardDecisionEngine.kt       quyết định trừ giờ / hiện màn hình khóa
+    ├── ForegroundAppTracker.kt      xác định ứng dụng đang mở từ UsageEvents
+    ├── GuardMethodValidator.kt      kiểm tra dữ liệu đầu vào kênh điều khiển
+    ├── GuardStateStore.kt           ví phút nguyên tử, singleton dùng chung
     ├── GuardMethodHandler.kt        cầu nối với Flutter
-    ├── TimeGuardService.kt          (Phase 2) đếm giờ
-    ├── OverlayLockManager.kt        (Phase 2) màn hình khóa
-    └── BootAndScreenReceiver.kt     (Phase 2) tự bật lại
+    ├── GuardPermissionsHelper.kt    kiểm tra và mở trang cài đặt 4 quyền
+    ├── ExemptPackagesResolver.kt    lấy launcher, ứng dụng gọi điện động từ hệ thống
+    ├── TimeGuardService.kt          foreground service specialUse đếm giờ mỗi 1,5 giây
+    ├── OverlayLockManager.kt        màn hình khóa toàn màn hình
+    └── BootAndScreenReceiver.kt     tự bật lại sau khởi động máy
 data-pipeline/                       (Phase 1) tạo gói gsX.zip
 ```
 
-Quyền hệ thống, service và receiver được khai báo trong manifest ở Phase 2, cùng lúc với phần code dùng chúng.
+Quyền hệ thống, service kiểu `specialUse` và receiver khởi động máy đã được khai báo trong manifest ở Phase 2 (`SCREEN_ON`/`SCREEN_OFF`/`USER_PRESENT` đăng ký động trong `TimeGuardService`).
 
 ### Kênh Flutter và Kotlin
 
-| Kênh | Hiện có | Phase 2 trở đi |
-|---|---|---|
-| `vn.kidguard/state` | Gửi trạng thái ví khi Flutter bắt đầu nghe | Gửi mỗi lần trừ hoặc cộng giờ |
-| `vn.kidguard/control` | Chưa có lệnh | `addRewardSeconds`, `setForceLocked`, `syncConfig`, `getInstalledApps`, quyền |
+| Kênh | Trạng thái Phase 2 |
+|---|---|
+| `vn.kidguard/state` | Phát trạng thái ví ngay khi nghe và mỗi khi ví hoặc trạng thái khóa thay đổi |
+| `vn.kidguard/control` | `addRewardSeconds`, `setForceLocked`, `setDebugRemainingSeconds` (chỉ bản debug), `getPermissionsStatus`, `openPermissionSettings`, `startGuardService`, `getState` và chiều Kotlin→Flutter `openRoute` |
 
 Flutter không tự tính số phút; nó chỉ hiển thị số Kotlin gửi lên.
 

@@ -1,38 +1,34 @@
 import 'package:beartime/app.dart';
-import 'package:beartime/core/guard/guard_bridge.dart';
-import 'package:beartime/core/guard/guard_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class FakeGuard implements GuardBridge {
-  @override
-  Stream<GuardState> watchState() => Stream.value(
-    const GuardState(
-      remainingSeconds: 120,
-      earnedTodaySeconds: 0,
-      usedTodaySeconds: 0,
-      isForceLocked: false,
-    ),
-  );
-}
+import 'fake_guard_bridge.dart';
 
 void main() {
   testWidgets('màn hình chính hiện số phút và mở được các màn hình khác', (
     tester,
   ) async {
-    await tester.pumpWidget(BearTimeApp(guard: FakeGuard()));
-    await tester.pump();
+    final guard = FakeGuardBridge();
+    addTearDown(guard.dispose);
+
+    await tester.pumpWidget(BearTimeApp(guard: guard));
+    await tester.pumpAndSettle();
     expect(find.text('02:00'), findsOneWidget);
 
-    for (final (open, phase) in [
+    for (final (open, expectedText) in [
       (find.text('Học ngay'), 'Phase 3'),
-      (find.byTooltip('Cấp quyền'), 'Phase 2'),
+      (find.byTooltip('Cấp quyền'), '4 quyền cần cấp'),
       (find.byTooltip('Phụ huynh'), 'Phase 4'),
     ]) {
       await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(find.textContaining(phase), findsOneWidget);
+      expect(find.textContaining(expectedText), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
     }
+
+    // Khi overlay gọi mở thẳng /quiz trong lúc app đang chạy sẵn.
+    guard.emitNavigation(Routes.quiz);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Phase 3'), findsOneWidget);
   });
 }
