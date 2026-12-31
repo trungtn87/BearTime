@@ -46,3 +46,8 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Gói bài học không commit lên repo công khai
+assets/lessons/*.zip
+assets/lessons/*.json
+assets/lessons/*.mp3

@@ -11,6 +11,8 @@ abstract interface class GuardBridge {
 
   Stream<String> watchNavigationRequests();
 
+  Future<GuardState> getState();
+
   Future<GuardState> addRewardSeconds(int seconds);
 
   Future<GuardState> setForceLocked(bool locked);
@@ -58,6 +60,12 @@ class ChannelGuardBridge implements GuardBridge {
 
   @override
   Stream<String> watchNavigationRequests() => _navigationController.stream;
+
+  @override
+  Future<GuardState> getState() async {
+    final result = await _control.invokeMapMethod<Object?, Object?>('getState');
+    return GuardState.fromMap(result!);
+  }
 
   @override
   Future<GuardState> addRewardSeconds(int seconds) async {

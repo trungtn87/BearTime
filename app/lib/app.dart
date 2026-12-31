@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'core/audio/lesson_audio_player.dart';
 import 'core/guard/guard_bridge.dart';
+import 'core/learning/learning_repository.dart';
 import 'features/home/kid_home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/parent/parent_screen.dart';
@@ -16,9 +19,22 @@ abstract final class Routes {
 }
 
 class BearTimeApp extends StatefulWidget {
-  const BearTimeApp({super.key, required this.guard});
+  const BearTimeApp({
+    super.key,
+    required this.guard,
+    this.learningRepository,
+    this.repositoryLoader,
+    this.audioPlayer,
+    this.now,
+    this.random,
+  });
 
   final GuardBridge guard;
+  final LearningRepository? learningRepository;
+  final Future<LearningRepository> Function()? repositoryLoader;
+  final LessonAudioPlayer? audioPlayer;
+  final DateTime Function()? now;
+  final Random? random;
 
   @override
   State<BearTimeApp> createState() => _BearTimeAppState();
@@ -70,7 +86,14 @@ class _BearTimeAppState extends State<BearTimeApp> {
       routes: {
         Routes.home: (_) => KidHomeScreen(guard: widget.guard),
         Routes.onboarding: (_) => OnboardingScreen(guard: widget.guard),
-        Routes.quiz: (_) => const QuizScreen(),
+        Routes.quiz: (_) => QuizScreen(
+          guard: widget.guard,
+          repository: widget.learningRepository,
+          repositoryLoader: widget.repositoryLoader,
+          audioPlayer: widget.audioPlayer,
+          now: widget.now,
+          random: widget.random,
+        ),
         Routes.parent: (_) => const ParentScreen(),
       },
     );

@@ -158,10 +158,20 @@ class _KidHomeScreenState extends State<KidHomeScreen>
                             style: text.bodyMedium,
                           ),
                           const SizedBox(height: 24),
-                          FilledButton(
-                            onPressed: () =>
-                                Navigator.pushNamed(context, Routes.quiz),
-                            child: const Text('Học ngay'),
+                          SizedBox(
+                            height: 56,
+                            child: FilledButton.icon(
+                              onPressed: () =>
+                                  Navigator.pushNamed(context, Routes.quiz),
+                              icon: const Icon(Icons.school_rounded, size: 24),
+                              label: const Text(
+                                'Học ngay',
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
                           ),
                           if (widget.debugMode) ...[
                             const SizedBox(height: 16),

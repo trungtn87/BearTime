@@ -1,0 +1,705 @@
+import 'dart:io';
+import 'dart:math';
+
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../content/learning_unit.dart';
+import '../content/lesson_package_importer.dart';
+import '../content/lesson_planner.dart';
+import '../database/beartime_database.dart';
+import '../guard/guard_bridge.dart';
+import '../guard/guard_state.dart';
+import '../policy/reward_policy.dart';
+import 'quiz_models.dart';
+import 'sm2.dart';
+
+/// Ảnh chụp trạng thái để hiển thị màn hình chọn lớp và chọn bài.
+class LessonCatalogSnapshot {
+  const LessonCatalogSnapshot({
+    required this.hasLessons,
+    required this.selectedGrade,
+    required this.availableGrades,
+    required this.lessonsByGrade,
+    required this.todayPassCounts,
+    required this.wrongBookCountInGrade,
+    required this.dueReviewCountInGrade,
+    required this.guardDay,
+  });
+
+  final bool hasLessons;
+  final int selectedGrade;
+  final List<int> availableGrades;
+  final Map<int, List<StudyLesson>> lessonsByGrade;
+  final Map<String, int> todayPassCounts;
+  final int wrongBookCountInGrade;
+  final int dueReviewCountInGrade;
+  final String guardDay;
+
+  List<StudyLesson> get currentGradeLessons =>
+      lessonsByGrade[selectedGrade] ?? const [];
+}
+
+/// Kết quả hoàn tất phiên học và cộng phút (đảm bảo mỗi phiên chỉ cộng tối đa một lần).
+class SessionSettlementResult {
+  const SessionSettlementResult({
+    required this.sessionId,
+    required this.decision,
+    required this.creditedSeconds,
+    required this.alreadySettled,
+    required this.walletError,
+    this.walletErrorMessage,
+    this.updatedGuardState,
+  });
+
+  final String sessionId;
+  final RewardDecision decision;
+  final int creditedSeconds;
+  final bool alreadySettled;
+  final bool walletError;
+  final String? walletErrorMessage;
+  final GuardState? updatedGuardState;
+}
+
+/// Kho dữ liệu học tập cục bộ: nạp gói zip, chia bài, SM-2, sổ câu sai và sổ cái thưởng.
+class LearningRepository {
+  LearningRepository({
+    required BearTimeDatabase database,
+    required LessonPackageImporter importer,
+    this.rewardPolicy = const RewardPolicy(),
+    DateTime Function()? now,
+  }) : _database = database,
+       _importer = importer,
+       _now = now ?? DateTime.now;
+
+  static const _configSelectedGrade = 'selected_grade';
+
+  final BearTimeDatabase _database;
+  final LessonPackageImporter _importer;
+  final RewardPolicy rewardPolicy;
+  final DateTime Function() _now;
+
+  final _inFlightSettlements = <String, Future<SessionSettlementResult>>{};
+  bool _initialized = false;
+  List<LearningUnit> _units = const [];
+  List<LearningItem> _allItems = const [];
+  Map<int, List<StudyLesson>> _lessonsByGrade = const {};
+
+  bool get isInitialized => _initialized;
+
+  /// Tạo repository mặc định cho app thật (dùng `sqflite`, `path_provider`, `rootBundle`).
+  static Future<LearningRepository> openDefault({
+    RewardPolicy rewardPolicy = const RewardPolicy(),
+    DateTime Function()? now,
+  }) async {
+    final db = await BearTimeDatabase.open();
+    final supportDir = await getApplicationSupportDirectory();
+    final lessonsDir = Directory(p.join(supportDir.path, 'lessons'));
+    final importer = LessonPackageImporter(
+      database: db,
+      assetSource: BundleLessonAssetSource(),
+      storageRoot: lessonsDir,
+      now: now,
+    );
+    return LearningRepository(
+      database: db,
+      importer: importer,
+      rewardPolicy: rewardPolicy,
+      now: now,
+    );
+  }
+
+  /// Giải nén các gói bài học (nếu chưa nạp hoặc lần trước dở dang) và đọc danh mục từ SQLite.
+  Future<LessonImportReport> initialize() async {
+    final report = await _importer.importAllIfNeeded();
+    await _reloadCatalogFromDb();
+    _initialized = true;
+    return report;
+  }
+
+  Future<void> _ensureInitialized() async {
+    if (!_initialized) {
+      await initialize();
+    }
+  }
+
+  Future<void> _reloadCatalogFromDb() async {
+    final unitRows = await _database.db.query(
+      BearTimeDatabase.tableUnits,
+      orderBy: 'grade ASC, sort_order ASC, id ASC',
+    );
+    final itemRows = await _database.db.query(
+      BearTimeDatabase.tableLearningItems,
+      orderBy: 'unit_id ASC, sort_order ASC, id ASC',
+    );
+
+    final itemsByUnit = <String, List<LearningItem>>{};
+    final allItems = <LearningItem>[];
+    for (final row in itemRows) {
+      final item = LearningItem(
+        id: row['id']! as String,
+        unitId: row['unit_id']! as String,
+        grade: row['grade']! as int,
+        itemType: row['item_type']! as String,
+        enText: row['en_text']! as String,
+        viMeaning: row['vi_meaning']! as String,
+        audioFile: row['audio_file']! as String,
+        audioPath: row['audio_path'] as String?,
+        lessonNumber: row['lesson_number'] as int?,
+        phonetic: row['phonetic'] as String?,
+        exampleEn: row['example_en'] as String?,
+        exampleVi: row['example_vi'] as String?,
+        blankWord: row['blank_word'] as String?,
+      );
+      itemsByUnit.putIfAbsent(item.unitId!, () => <LearningItem>[]).add(item);
+      allItems.add(item);
+    }
+
+    final units = <LearningUnit>[];
+    for (final row in unitRows) {
+      final unitId = row['id']! as String;
+      final items = itemsByUnit[unitId] ?? const <LearningItem>[];
+      if (items.isEmpty) continue;
+      units.add(
+        LearningUnit(
+          id: unitId,
+          grade: row['grade']! as int,
+          bookName: row['book_name']! as String,
+          unitNumber: row['unit_number']! as int,
+          title: row['title']! as String,
+          items: List.unmodifiable(items),
+        ),
+      );
+    }
+
+    _units = List.unmodifiable(units);
+    _allItems = List.unmodifiable(allItems);
+    _lessonsByGrade = LessonPlanner.buildLessonsByGrade(_units);
+  }
+
+  List<LearningItem> get allItems => _allItems;
+
+  Future<int> getSelectedGrade() async {
+    await _ensureInitialized();
+    final available = _lessonsByGrade.keys.toList()..sort();
+    if (available.isEmpty) return 1;
+    final stored = await _database.getConfig(_configSelectedGrade);
+    final parsed = stored == null ? null : int.tryParse(stored);
+    if (parsed != null && available.contains(parsed)) {
+      return parsed;
+    }
+    return available.first;
+  }
+
+  Future<void> setSelectedGrade(int grade) async {
+    await _database.setConfig(
+      _configSelectedGrade,
+      grade.toString(),
+      updatedAtMs: _now().millisecondsSinceEpoch,
+    );
+  }
+
+  Future<LessonCatalogSnapshot> loadCatalogSnapshot({
+    int? gradeOverride,
+    String? guardDayOverride,
+  }) async {
+    await _ensureInitialized();
+    final available = _lessonsByGrade.keys.toList()..sort();
+    final selectedGrade =
+        gradeOverride != null && available.contains(gradeOverride)
+        ? gradeOverride
+        : await getSelectedGrade();
+    final guardDay = (guardDayOverride != null && guardDayOverride.isNotEmpty)
+        ? guardDayOverride
+        : RewardPolicy.guardDayFor(_now());
+
+    final passCounts = await getTodayPassCounts(guardDay);
+    final wrongItems = await getWrongBookItems(grade: selectedGrade);
+    final dueCount = await getDueReviewCount(grade: selectedGrade);
+
+    return LessonCatalogSnapshot(
+      hasLessons: available.isNotEmpty && _allItems.isNotEmpty,
+      selectedGrade: selectedGrade,
+      availableGrades: available,
+      lessonsByGrade: _lessonsByGrade,
+      todayPassCounts: passCounts,
+      wrongBookCountInGrade: wrongItems.length,
+      dueReviewCountInGrade: dueCount,
+      guardDay: guardDay,
+    );
+  }
+
+  Future<Map<String, int>> getTodayPassCounts(String guardDay) async {
+    final rows = await _database.db.rawQuery(
+      '''
+      SELECT lesson_id, COUNT(*) AS pass_count
+      FROM ${BearTimeDatabase.tableStudySessions}
+      WHERE guard_day = ? AND passed = 1 AND reward_reason != 'wallet_error'
+      GROUP BY lesson_id
+      ''',
+      [guardDay],
+    );
+    return {
+      for (final row in rows)
+        row['lesson_id']! as String: (row['pass_count']! as num).toInt(),
+    };
+  }
+
+  Future<Map<String, ReviewRecord>> getReviewRecordsByItemIds(
+    Iterable<String> itemIds,
+  ) async {
+    final ids = itemIds.toSet().toList();
+    if (ids.isEmpty) return const {};
+    final placeholders = List.filled(ids.length, '?').join(',');
+    final rows = await _database.db.query(
+      BearTimeDatabase.tableReviewState,
+      where: 'item_id IN ($placeholders)',
+      whereArgs: ids,
+    );
+    return {
+      for (final row in rows)
+        row['item_id']! as String: ReviewRecord.fromDbMap(row),
+    };
+  }
+
+  /// Danh sách từ đang nằm trong Sổ câu sai, ưu tiên từ sai nhiều / đến hạn sớm nhất.
+  Future<List<LearningItem>> getWrongBookItems({int? grade}) async {
+    await _ensureInitialized();
+    final rows = await _database.db.rawQuery('''
+      SELECT li.id
+      FROM ${BearTimeDatabase.tableReviewState} rs
+      INNER JOIN ${BearTimeDatabase.tableLearningItems} li ON li.id = rs.item_id
+      WHERE rs.in_wrong_book = 1 ${grade != null ? 'AND li.grade = ?' : ''}
+      ORDER BY rs.total_wrong_count DESC, rs.due_at_ms ASC, li.id ASC
+      ''', grade != null ? [grade] : const []);
+    final byId = {for (final item in _allItems) item.id: item};
+    return [
+      for (final row in rows)
+        if (byId[row['id']! as String] != null) byId[row['id']! as String]!,
+    ];
+  }
+
+  Future<int> getDueReviewCount({int? grade}) async {
+    await _ensureInitialized();
+    final nowMs = _now().millisecondsSinceEpoch;
+    final rows = await _database.db.rawQuery('''
+      SELECT COUNT(*) AS cnt
+      FROM ${BearTimeDatabase.tableReviewState} rs
+      INNER JOIN ${BearTimeDatabase.tableLearningItems} li ON li.id = rs.item_id
+      WHERE rs.last_reviewed_at_ms IS NOT NULL
+        AND rs.due_at_ms <= ?
+        ${grade != null ? 'AND li.grade = ?' : ''}
+      ''', grade != null ? [nowMs, grade] : [nowMs]);
+    return ((rows.first['cnt'] as num?) ?? 0).toInt();
+  }
+
+  /// Tạo một bài "Ôn sổ câu sai" gồm 6–8 từ cho lớp [grade] (bổ sung thêm từ đến hạn/cùng lớp nếu ít hơn 6).
+  Future<StudyLesson?> buildWrongBookLesson(int grade) async {
+    await _ensureInitialized();
+    final wrongItems = await getWrongBookItems(grade: grade);
+    if (wrongItems.isEmpty) return null;
+
+    final chosen = <LearningItem>[];
+    final seenIds = <String>{};
+
+    for (final item in wrongItems) {
+      if (chosen.length >= LessonPlanner.maxLessonSize) break;
+      if (seenIds.add(item.id)) {
+        chosen.add(item);
+      }
+    }
+
+    if (chosen.length < LessonPlanner.minLessonSize) {
+      final gradeItems = _allItems.where((i) => i.grade == grade).toList();
+      final reviews = await getReviewRecordsByItemIds(
+        gradeItems.map((i) => i.id),
+      );
+      final now = _now();
+      gradeItems.sort((a, b) {
+        final ra = reviews[a.id];
+        final rb = reviews[b.id];
+        final dueA = ra != null && ra.isDueAt(now) ? 0 : 1;
+        final dueB = rb != null && rb.isDueAt(now) ? 0 : 1;
+        if (dueA != dueB) return dueA.compareTo(dueB);
+        return a.id.compareTo(b.id);
+      });
+      for (final item in gradeItems) {
+        if (chosen.length >= LessonPlanner.minLessonSize) break;
+        if (seenIds.add(item.id)) {
+          chosen.add(item);
+        }
+      }
+    }
+
+    return StudyLesson(
+      id: 'review_wrong_g$grade',
+      grade: grade,
+      indexInGrade: 0,
+      title: 'Ôn sổ câu sai (Lớp $grade)',
+      subtitle:
+          '${wrongItems.length} từ cần nhớ lại • phiên ${chosen.length} câu',
+      unitIds: const [],
+      items: List.unmodifiable(chosen),
+      isWrongBookReview: true,
+    );
+  }
+
+  /// Chọn và sắp xếp 6–8 từ cho một phiên học, ưu tiên từ trong Sổ câu sai và đến hạn SM-2.
+  Future<List<LearningItem>> prepareSessionItems(StudyLesson lesson) async {
+    await _ensureInitialized();
+    final now = _now();
+    final baseItems = [...lesson.items];
+    final baseIds = {for (final item in baseItems) item.id};
+
+    final reviews = await getReviewRecordsByItemIds(baseIds);
+
+    // Ưu tiên từ trong sổ câu sai -> từ đến hạn SM-2 -> từ mới -> từ đã thuộc.
+    int priorityOf(LearningItem item) {
+      final rec = reviews[item.id];
+      if (rec == null) return 2;
+      if (rec.inWrongBook) return 0;
+      if (rec.isDueAt(now)) return 1;
+      return 3;
+    }
+
+    baseItems.sort((a, b) {
+      final pa = priorityOf(a);
+      final pb = priorityOf(b);
+      if (pa != pb) return pa.compareTo(pb);
+      return a.id.compareTo(b.id);
+    });
+
+    if (lesson.isWrongBookReview) {
+      return List.unmodifiable(baseItems);
+    }
+
+    // Với bài học thường, ưu tiên chèn thêm tối đa 2 từ trong Sổ câu sai cùng lớp
+    // (không trùng với từ trong bài) nhưng vẫn giữ tổng số câu trong khoảng 6–8.
+    final extraWrong = (await getWrongBookItems(grade: lesson.grade))
+        .where((item) => !baseIds.contains(item.id))
+        .take(2)
+        .toList();
+
+    if (extraWrong.isEmpty) {
+      return List.unmodifiable(baseItems);
+    }
+
+    final result = [...baseItems];
+    for (final wrongItem in extraWrong) {
+      if (result.length < LessonPlanner.maxLessonSize) {
+        result.insert(0, wrongItem);
+      } else {
+        // Thay từ ở cuối danh sách nếu từ đó không thuộc sổ câu sai và chưa đến hạn.
+        final last = result.last;
+        if (priorityOf(last) >= 2) {
+          result.removeLast();
+          result.insert(0, wrongItem);
+        }
+      }
+    }
+
+    return List.unmodifiable(result);
+  }
+
+  /// Tạo id phiên học duy nhất cho `study_sessions` và `wallet_ledger`.
+  String generateSessionId(String lessonId, {Random? random}) {
+    final rng = random ?? Random();
+    final ts = _now().millisecondsSinceEpoch;
+    final suffix = rng.nextInt(0x1000000).toRadixString(16).padLeft(6, '0');
+    return '${lessonId}_${ts}_$suffix';
+  }
+
+  /// Lưu kết quả học, cập nhật SM-2 + Sổ câu sai và cộng phút qua Kotlin một lần duy nhất.
+  ///
+  /// - Nếu `sessionId` đã có trong `wallet_ledger` (`status = 'credited'`), KHÔNG cộng lại.
+  /// - Nếu gọi `guard.addRewardSeconds` lỗi, KHÔNG ghi `wallet_ledger` và trả `walletError = true`
+  ///   để UI báo cho bé và cho phép thử cộng lại an toàn.
+  Future<SessionSettlementResult> settleCompletedSession({
+    required String sessionId,
+    required StudyLesson lesson,
+    required List<QuestionAttempt> attempts,
+    required DateTime startedAt,
+    required GuardBridge guard,
+  }) {
+    final existing = _inFlightSettlements[sessionId];
+    if (existing != null) return existing;
+
+    final future = _settleCompletedSessionInternal(
+      sessionId: sessionId,
+      lesson: lesson,
+      attempts: attempts,
+      startedAt: startedAt,
+      guard: guard,
+    );
+    _inFlightSettlements[sessionId] = future;
+    future.whenComplete(() => _inFlightSettlements.remove(sessionId));
+    return future;
+  }
+
+  Future<SessionSettlementResult> _settleCompletedSessionInternal({
+    required String sessionId,
+    required StudyLesson lesson,
+    required List<QuestionAttempt> attempts,
+    required DateTime startedAt,
+    required GuardBridge guard,
+  }) async {
+    final now = _now();
+    final totalQuestions = attempts.length;
+    final firstTryCorrect = attempts.where((a) => a.firstTryCorrect).length;
+    final fastGuessCount = attempts.where((a) => a.tooFast).length;
+
+    // 1. Kiểm tra sổ cái: nếu phiên này đã được cộng phút trước đó -> trả lại ngay, tuyệt đối không cộng trùng.
+    final ledgerRows = await _database.db.query(
+      BearTimeDatabase.tableWalletLedger,
+      where: 'session_id = ? AND status = ?',
+      whereArgs: [sessionId, 'credited'],
+      limit: 1,
+    );
+    if (ledgerRows.isNotEmpty) {
+      final creditedSeconds = (ledgerRows.first['seconds']! as num).toInt();
+      final guardDay = ledgerRows.first['guard_day']! as String;
+      final priorPasses = await _countPriorPasses(
+        lessonId: lesson.id,
+        guardDay: guardDay,
+        excludeSessionId: sessionId,
+      );
+      final cachedDecision = rewardPolicy.evaluate(
+        totalQuestions: totalQuestions,
+        firstTryCorrect: firstTryCorrect,
+        priorPassesToday: priorPasses,
+        earnedTodaySeconds: 0,
+      );
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: RewardDecision(
+          passed: cachedDecision.passed,
+          totalQuestions: totalQuestions,
+          firstTryCorrect: firstTryCorrect,
+          requiredCorrect: cachedDecision.requiredCorrect,
+          priorPassesToday: priorPasses,
+          repeatMultiplier: cachedDecision.repeatMultiplier,
+          secondsBeforeCap: cachedDecision.secondsBeforeCap,
+          remainingDailyCapSeconds: creditedSeconds,
+          awardedSeconds: creditedSeconds,
+          reason: cachedDecision.reason,
+        ),
+        creditedSeconds: creditedSeconds,
+        alreadySettled: true,
+        walletError: false,
+      );
+    }
+
+    // 2. Lấy trạng thái ví hiện tại từ Kotlin để tính trần 3600s/ngày theo `earnedTodaySeconds`.
+    late final GuardState guardState;
+    try {
+      guardState = await guard.getState();
+    } catch (error) {
+      final fallbackGuardDay = RewardPolicy.guardDayFor(now);
+      final priorPasses = await _countPriorPasses(
+        lessonId: lesson.id,
+        guardDay: fallbackGuardDay,
+        excludeSessionId: sessionId,
+      );
+      final tentative = rewardPolicy.evaluate(
+        totalQuestions: totalQuestions,
+        firstTryCorrect: firstTryCorrect,
+        priorPassesToday: priorPasses,
+        earnedTodaySeconds: 0,
+      );
+      await _recordSessionAndReviewsOnce(
+        sessionId: sessionId,
+        lesson: lesson,
+        attempts: attempts,
+        startedAt: startedAt,
+        completedAt: now,
+        guardDay: fallbackGuardDay,
+        fastGuessCount: fastGuessCount,
+        decision: tentative,
+        rewardSecondsAwarded: 0,
+        rewardReasonOverride: 'wallet_error',
+      );
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: tentative,
+        creditedSeconds: 0,
+        alreadySettled: false,
+        walletError: true,
+        walletErrorMessage: 'Không đọc được ví phút từ hệ thống ($error).',
+      );
+    }
+
+    final guardDay = guardState.lastResetDate.isNotEmpty
+        ? guardState.lastResetDate
+        : RewardPolicy.guardDayFor(now);
+
+    final priorPassesToday = await _countPriorPasses(
+      lessonId: lesson.id,
+      guardDay: guardDay,
+      excludeSessionId: sessionId,
+    );
+
+    final decision = rewardPolicy.evaluate(
+      totalQuestions: totalQuestions,
+      firstTryCorrect: firstTryCorrect,
+      priorPassesToday: priorPassesToday,
+      earnedTodaySeconds: guardState.earnedTodaySeconds,
+    );
+
+    // 3. Ghi study_sessions và cập nhật SM-2 + Sổ câu sai đúng một lần cho sessionId này.
+    await _recordSessionAndReviewsOnce(
+      sessionId: sessionId,
+      lesson: lesson,
+      attempts: attempts,
+      startedAt: startedAt,
+      completedAt: now,
+      guardDay: guardDay,
+      fastGuessCount: fastGuessCount,
+      decision: decision,
+      rewardSecondsAwarded: 0,
+      rewardReasonOverride: decision.awardedSeconds > 0
+          ? 'wallet_error'
+          : decision.reason.name,
+    );
+
+    if (decision.awardedSeconds <= 0) {
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: decision,
+        creditedSeconds: 0,
+        alreadySettled: false,
+        walletError: false,
+        updatedGuardState: guardState,
+      );
+    }
+
+    // 4. Cộng phút qua Kotlin (nơi duy nhất giữ ví). Lỗi thì KHÔNG ghi wallet_ledger.
+    try {
+      final updatedState = await guard.addRewardSeconds(
+        decision.awardedSeconds,
+      );
+
+      await _database.db.transaction((txn) async {
+        await txn.insert(BearTimeDatabase.tableWalletLedger, {
+          'session_id': sessionId,
+          'lesson_id': lesson.id,
+          'guard_day': guardDay,
+          'seconds': decision.awardedSeconds,
+          'status': 'credited',
+          'created_at_ms': now.millisecondsSinceEpoch,
+          'note': decision.reason.name,
+        }, conflictAlgorithm: ConflictAlgorithm.abort);
+        await txn.update(
+          BearTimeDatabase.tableStudySessions,
+          {
+            'reward_seconds_awarded': decision.awardedSeconds,
+            'reward_reason': decision.reason.name,
+          },
+          where: 'id = ?',
+          whereArgs: [sessionId],
+        );
+      });
+
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: decision,
+        creditedSeconds: decision.awardedSeconds,
+        alreadySettled: false,
+        walletError: false,
+        updatedGuardState: updatedState,
+      );
+    } catch (error) {
+      return SessionSettlementResult(
+        sessionId: sessionId,
+        decision: decision,
+        creditedSeconds: 0,
+        alreadySettled: false,
+        walletError: true,
+        walletErrorMessage: 'Không cộng được phút vào ví ($error).',
+        updatedGuardState: guardState,
+      );
+    }
+  }
+
+  Future<void> _recordSessionAndReviewsOnce({
+    required String sessionId,
+    required StudyLesson lesson,
+    required List<QuestionAttempt> attempts,
+    required DateTime startedAt,
+    required DateTime completedAt,
+    required String guardDay,
+    required int fastGuessCount,
+    required RewardDecision decision,
+    required int rewardSecondsAwarded,
+    String? rewardReasonOverride,
+  }) async {
+    await _database.db.transaction((txn) async {
+      final existing = await txn.query(
+        BearTimeDatabase.tableStudySessions,
+        columns: ['id'],
+        where: 'id = ?',
+        whereArgs: [sessionId],
+        limit: 1,
+      );
+      if (existing.isNotEmpty) {
+        return;
+      }
+
+      await txn.insert(BearTimeDatabase.tableStudySessions, {
+        'id': sessionId,
+        'lesson_id': lesson.id,
+        'grade': lesson.grade,
+        'guard_day': guardDay,
+        'started_at_ms': startedAt.millisecondsSinceEpoch,
+        'completed_at_ms': completedAt.millisecondsSinceEpoch,
+        'total_questions': decision.totalQuestions,
+        'first_try_correct': decision.firstTryCorrect,
+        'fast_guess_count': fastGuessCount,
+        'passed': decision.passed ? 1 : 0,
+        'reward_seconds_awarded': rewardSecondsAwarded,
+        'reward_reason': rewardReasonOverride ?? decision.reason.name,
+      }, conflictAlgorithm: ConflictAlgorithm.abort);
+
+      for (final attempt in attempts) {
+        final rows = await txn.query(
+          BearTimeDatabase.tableReviewState,
+          where: 'item_id = ?',
+          whereArgs: [attempt.itemId],
+          limit: 1,
+        );
+        final current = rows.isEmpty
+            ? ReviewRecord(itemId: attempt.itemId)
+            : ReviewRecord.fromDbMap(rows.first);
+        final updated = Sm2Scheduler.applySessionOutcome(
+          current: current,
+          answeredFirstTryCorrect: attempt.firstTryCorrect,
+          now: completedAt,
+        );
+        await txn.insert(
+          BearTimeDatabase.tableReviewState,
+          updated.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+    });
+  }
+
+  Future<int> _countPriorPasses({
+    required String lessonId,
+    required String guardDay,
+    required String excludeSessionId,
+  }) async {
+    final rows = await _database.db.rawQuery(
+      '''
+      SELECT COUNT(*) AS cnt
+      FROM ${BearTimeDatabase.tableStudySessions}
+      WHERE lesson_id = ? AND guard_day = ? AND passed = 1
+        AND reward_reason != 'wallet_error' AND id != ?
+      ''',
+      [lessonId, guardDay, excludeSessionId],
+    );
+    return ((rows.first['cnt'] as num?) ?? 0).toInt();
+  }
+
+  Future<void> close() => _database.close();
+}

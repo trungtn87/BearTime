@@ -15,7 +15,7 @@ void main() {
     expect(find.text('02:00'), findsOneWidget);
 
     for (final (open, expectedText) in [
-      (find.text('Học ngay'), 'Phase 3'),
+      (find.text('Học ngay'), 'Chưa có gói bài học'),
       (find.byTooltip('Cấp quyền'), '4 quyền cần cấp'),
       (find.byTooltip('Phụ huynh'), 'Phase 4'),
     ]) {
@@ -29,6 +29,6 @@ void main() {
     // Khi overlay gọi mở thẳng /quiz trong lúc app đang chạy sẵn.
     guard.emitNavigation(Routes.quiz);
     await tester.pumpAndSettle();
-    expect(find.textContaining('Phase 3'), findsOneWidget);
+    expect(find.textContaining('Chưa có gói bài học'), findsOneWidget);
   });
 }

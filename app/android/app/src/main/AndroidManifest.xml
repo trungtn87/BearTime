@@ -84,6 +84,9 @@
         <intent>
             <action android:name="android.settings.SETTINGS" />
         </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <package android:name="com.google.android.apps.kidsmanagement" />
         <package android:name="com.google.android.apps.kidsmanagement.child" />
     </queries>

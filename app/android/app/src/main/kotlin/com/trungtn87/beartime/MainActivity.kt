@@ -2,6 +2,7 @@ package com.trungtn87.beartime
 
 import android.content.Context
 import android.content.Intent
+import com.trungtn87.beartime.audio.OfflineTtsHandler
 import com.trungtn87.beartime.guard.GuardMethodHandler
 import com.trungtn87.beartime.guard.GuardStateStore
 import io.flutter.embedding.android.FlutterActivity
@@ -9,6 +10,7 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var guardHandler: GuardMethodHandler? = null
+    private var ttsHandler: OfflineTtsHandler? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -18,6 +20,10 @@ class MainActivity : FlutterActivity() {
             store = GuardStateStore.getInstance(applicationContext),
             activityProvider = { this },
         ).also {
+            it.register(flutterEngine.dartExecutor.binaryMessenger)
+        }
+        ttsHandler?.detach()
+        ttsHandler = OfflineTtsHandler(applicationContext).also {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
     }
@@ -43,6 +49,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         guardHandler?.detach()
         guardHandler = null
+        ttsHandler?.detach()
+        ttsHandler = null
         super.onDestroy()
     }
 

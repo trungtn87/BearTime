@@ -17,6 +17,14 @@ void main() {
           recordedCalls.add(call);
           final args = call.arguments as Map<Object?, Object?>?;
           switch (call.method) {
+            case 'getState':
+              return {
+                'remainingSeconds': 180,
+                'earnedTodaySeconds': 900,
+                'usedTodaySeconds': 720,
+                'isForceLocked': false,
+                'lastResetDate': '2026-12-31',
+              };
             case 'addRewardSeconds':
               final seconds = args!['seconds']! as int;
               return {
@@ -68,6 +76,10 @@ void main() {
   test('gửi đúng lệnh và đọc kết quả qua vn.kidguard/control', () async {
     final bridge = ChannelGuardBridge(isDebugMode: true);
 
+    final current = await bridge.getState();
+    expect(current.earnedTodaySeconds, 900);
+    expect(current.lastResetDate, '2026-12-31');
+
     final rewarded = await bridge.addRewardSeconds(300);
     expect(rewarded.remainingSeconds, 300);
 
@@ -89,6 +101,7 @@ void main() {
     expect(await bridge.startGuardService(), isTrue);
 
     expect(recordedCalls.map((c) => c.method).toList(), [
+      'getState',
       'addRewardSeconds',
       'setForceLocked',
       'setDebugRemainingSeconds',

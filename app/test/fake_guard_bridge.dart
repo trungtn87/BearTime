@@ -22,6 +22,8 @@ class FakeGuardBridge implements GuardBridge {
   final rewardCalls = <int>[];
   final forceLockCalls = <bool>[];
   int startServiceCalls = 0;
+  Object? nextRewardError;
+  Object? nextGetStateError;
 
   final _stateController = StreamController<GuardState>.broadcast(sync: true);
   final _navController = StreamController<String>.broadcast(sync: true);
@@ -55,7 +57,22 @@ class FakeGuardBridge implements GuardBridge {
   Stream<String> watchNavigationRequests() => _navController.stream;
 
   @override
+  Future<GuardState> getState() async {
+    final err = nextGetStateError;
+    if (err != null) {
+      nextGetStateError = null;
+      throw err;
+    }
+    return _state;
+  }
+
+  @override
   Future<GuardState> addRewardSeconds(int seconds) async {
+    final err = nextRewardError;
+    if (err != null) {
+      nextRewardError = null;
+      throw err;
+    }
     rewardCalls.add(seconds);
     final next = GuardState(
       remainingSeconds: _state.remainingSeconds + seconds,
