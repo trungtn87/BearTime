@@ -1,29 +1,17 @@
-# Flutter/Dart
-.dart_tool/
-.packages
-.pub/
-build/
-.flutter-plugins
-.flutter-plugins-dependencies
-.pub-cache/
-coverage/
-
 # IDE
 .idea/
 .vscode/
 *.iml
 
-# Platform generated files
-android/.gradle/
-android/local.properties
-
 # OS
 .DS_Store
 Thumbs.db
 
-# BearTime
+# Repo tham khảo và gói bài học sinh ra
 references/
 data-pipeline/output/
+
+# Khóa ký APK
 *.jks
 *.keystore
 key.properties
