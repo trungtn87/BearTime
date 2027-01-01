@@ -393,6 +393,46 @@ void main() {
         expect(remaining, isEmpty);
       },
     );
+
+    test('lỗi xảy ra sau khi transaction SQLite đã commit KHÔNG được xóa thư mục âm thanh vừa nhập', () async {
+      final tempDir = Directory.systemTemp.createTempSync('beartime_imp_post_');
+      final db = await BearTimeDatabase.open(
+        path: inMemoryDatabasePath,
+        factory: databaseFactoryFfiNoIsolate,
+      );
+      final lessonsRoot = Directory(p.join(tempDir.path, 'lessons'));
+      final importer = LessonPackageImporter(
+        database: db,
+        assetSource: InMemoryLessonAssetSource(const {}),
+        storageRoot: lessonsRoot,
+      );
+      addTearDown(() async {
+        await db.close();
+        if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+      });
+
+      final zipBytes = buildFakeLessonZip(
+        _gradeUnitsJson(1, [(unitNumber: 1, title: 'U1', itemCount: 6)]),
+      );
+      final preview = await importer.previewManualZipBytes(zipBytes);
+
+      // Giả lập callback sau bước commit transaction ném lỗi.
+      final result = await importer.commitManualImport(
+        preview,
+        onProgress: (progress, _) {
+          if (progress >= 0.9) {
+            throw StateError('post-commit callback failure');
+          }
+        },
+      );
+
+      final targetDir = Directory(result.extractedDirPath);
+      expect(targetDir.existsSync(), isTrue);
+      expect(
+        File(p.join(targetDir.path, 'audio', 'gs1_u01_01.mp3')).existsSync(),
+        isTrue,
+      );
+    });
   });
 
   group('LessonZipDownloader', () {

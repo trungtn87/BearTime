@@ -210,6 +210,7 @@ abstract interface class ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool resumePaused = true,
   });
 
   Future<TelegramConfigSnapshot> clearTelegramConfig();
@@ -310,8 +311,9 @@ class ChannelParentBridge implements ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool resumePaused = true,
   }) async {
-    final args = <String, Object?>{};
+    final args = <String, Object?>{'resumePaused': resumePaused};
     if (botToken != null && botToken.trim().isNotEmpty) {
       args['botToken'] = botToken.trim();
     }

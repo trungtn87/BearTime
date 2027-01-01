@@ -25,6 +25,7 @@ class FakeGuardBridge implements GuardBridge {
   int startServiceCalls = 0;
   Object? nextRewardError;
   Object? nextGetStateError;
+  Future<void>? rewardDelayGate;
 
   final _stateController = StreamController<GuardState>.broadcast(sync: true);
   final _navController = StreamController<String>.broadcast(sync: true);
@@ -69,6 +70,11 @@ class FakeGuardBridge implements GuardBridge {
 
   @override
   Future<GuardState> addRewardSeconds(int seconds) async {
+    final gate = rewardDelayGate;
+    if (gate != null) {
+      rewardDelayGate = null;
+      await gate;
+    }
     final err = nextRewardError;
     if (err != null) {
       nextRewardError = null;

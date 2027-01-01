@@ -76,12 +76,14 @@ class _ParentScreenState extends State<ParentScreen>
 
   // Ngoại lệ duy nhất cho khóa khi xuống nền: đang mở trình chọn file (tối đa 3 phút).
   bool _isPickingFile = false;
+  AppLifecycleState? _lastLifecycleState;
 
   static final _pinDigitsRegex = RegExp(r'^[0-9]{4,6}$');
 
   @override
   void initState() {
     super.initState();
+    _lastLifecycleState = WidgetsBinding.instance.lifecycleState;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadPinStatus());
   }
@@ -103,8 +105,18 @@ class _ParentScreenState extends State<ParentScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden) {
+    final previous = _lastLifecycleState;
+    _lastLifecycleState = state;
+
+    // Chỉ khóa khi app đi XUỐNG NỀN (inactive -> hidden, hoặc paused).
+    // Không khóa ở trạng thái 'hidden' trên đường quay lại (paused -> hidden -> inactive -> resumed),
+    // vì Android trả onActivityResult trước onResume khiến _isPickingFile đã về false.
+    final goingToBackground =
+        state == AppLifecycleState.paused ||
+        (state == AppLifecycleState.hidden &&
+            previous != AppLifecycleState.paused);
+
+    if (goingToBackground) {
       if (!_isPickingFile) {
         _lockImmediately();
       }

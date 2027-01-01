@@ -55,6 +55,9 @@ class ParentMethodHandler(
         channel = MethodChannel(messenger, CHANNEL_PARENT).also {
             it.setMethodCallHandler(this)
         }
+        ioExecutor.execute {
+            cleanupStalePickedZipFiles(appContext.cacheDir)
+        }
     }
 
     fun detach() {
@@ -230,11 +233,13 @@ class ParentMethodHandler(
                 val chatIdArg = call.argument<String>("chatId")
                 val afterSessionArg = call.argument<Boolean>("sendAfterSession")
                 val dailySummaryArg = call.argument<Boolean>("sendDailySummary")
+                val resumePausedArg = call.argument<Boolean>("resumePaused") ?: true
                 val updated = telegramStore.saveConfig(
                     botToken = tokenArg,
                     chatId = chatIdArg,
                     sendAfterSession = afterSessionArg,
                     sendDailySummary = dailySummaryArg,
+                    resumePaused = resumePausedArg,
                 )
                 TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(appContext)
                 if (updated.isConfigured &&
@@ -395,8 +400,9 @@ class ParentMethodHandler(
         ioExecutor.execute {
             val outFile = File(
                 appContext.cacheDir,
-                "beartime_pick_${System.currentTimeMillis()}.zip",
+                "${PICK_FILE_PREFIX}${System.currentTimeMillis()}.zip",
             )
+            cleanupStalePickedZipFiles(appContext.cacheDir, keepFileName = outFile.name)
             try {
                 val input = appContext.contentResolver.openInputStream(uri)
                 if (input == null) {
@@ -442,5 +448,23 @@ class ParentMethodHandler(
         const val CHANNEL_PARENT = "vn.kidguard/parent"
         private const val REQUEST_CODE_PICK_ZIP = 4104
         private const val MAX_ZIP_BYTES = 100L * 1024L * 1024L
+        private const val PICK_FILE_PREFIX = "beartime_pick_"
+
+        fun cleanupStalePickedZipFiles(cacheDir: File, keepFileName: String? = null) {
+            try {
+                val files = cacheDir.listFiles() ?: return
+                for (file in files) {
+                    if (file.isFile &&
+                        file.name.startsWith(PICK_FILE_PREFIX) &&
+                        file.name.endsWith(".zip") &&
+                        file.name != keepFileName
+                    ) {
+                        file.delete()
+                    }
+                }
+            } catch (_: RuntimeException) {
+                // Bỏ qua lỗi dọn cache phụ.
+            }
+        }
     }
 }

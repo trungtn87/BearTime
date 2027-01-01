@@ -9,6 +9,10 @@ internal data class PersistedTelegramData(
     val queue: List<QueuedTelegramMessage> = emptyList(),
     val knownDedupeKeys: List<String> = emptyList(),
     val dailyStatsByDay: Map<String, DailyStudyStats> = emptyMap(),
+    val scheduledDailySummaryAtMs: Long = 0L,
+    val scheduledDailySummaryDay: String = "",
+    val rateLimitedUntilWallMs: Long = 0L,
+    val rateLimitedMaxWaitSeconds: Long = 0L,
 )
 
 internal interface TelegramStorageBackend {
@@ -25,6 +29,7 @@ private class SharedPrefsTelegramBackend(
             chatId = prefs.getString(KEY_CHAT_ID, "") ?: "",
             sendAfterSession = prefs.getBoolean(KEY_SEND_AFTER_SESSION, false),
             sendDailySummary = prefs.getBoolean(KEY_SEND_DAILY_SUMMARY, false),
+            hasCompletedInitialTest = prefs.getBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, false),
             pausedError = prefs.getString(KEY_PAUSED_ERROR, null)?.takeIf { it.isNotBlank() },
             pausedErrorCode = if (prefs.contains(KEY_PAUSED_ERROR_CODE)) {
                 prefs.getInt(KEY_PAUSED_ERROR_CODE, 0).takeIf { it > 0 }
@@ -40,6 +45,10 @@ private class SharedPrefsTelegramBackend(
             queue = queue,
             knownDedupeKeys = dedupe,
             dailyStatsByDay = stats,
+            scheduledDailySummaryAtMs = prefs.getLong(KEY_SCHEDULED_DAILY_AT_MS, 0L),
+            scheduledDailySummaryDay = prefs.getString(KEY_SCHEDULED_DAILY_DAY, "") ?: "",
+            rateLimitedUntilWallMs = prefs.getLong(KEY_RATE_LIMITED_UNTIL_WALL_MS, 0L),
+            rateLimitedMaxWaitSeconds = prefs.getLong(KEY_RATE_LIMITED_MAX_WAIT_SEC, 0L),
         )
     }
 
@@ -49,9 +58,14 @@ private class SharedPrefsTelegramBackend(
             .putString(KEY_CHAT_ID, data.config.chatId)
             .putBoolean(KEY_SEND_AFTER_SESSION, data.config.sendAfterSession)
             .putBoolean(KEY_SEND_DAILY_SUMMARY, data.config.sendDailySummary)
+            .putBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, data.config.hasCompletedInitialTest)
             .putString(KEY_QUEUE_JSON, encodeQueue(data.queue))
             .putString(KEY_DEDUPE_JSON, SimpleJson.encode(data.knownDedupeKeys))
             .putString(KEY_STATS_JSON, encodeStatsMap(data.dailyStatsByDay))
+            .putLong(KEY_SCHEDULED_DAILY_AT_MS, data.scheduledDailySummaryAtMs)
+            .putString(KEY_SCHEDULED_DAILY_DAY, data.scheduledDailySummaryDay)
+            .putLong(KEY_RATE_LIMITED_UNTIL_WALL_MS, data.rateLimitedUntilWallMs)
+            .putLong(KEY_RATE_LIMITED_MAX_WAIT_SEC, data.rateLimitedMaxWaitSeconds)
         if (data.config.pausedError != null) {
             editor.putString(KEY_PAUSED_ERROR, data.config.pausedError)
         } else {
@@ -153,16 +167,21 @@ private class SharedPrefsTelegramBackend(
         private const val KEY_CHAT_ID = "chat_id"
         private const val KEY_SEND_AFTER_SESSION = "send_after_session"
         private const val KEY_SEND_DAILY_SUMMARY = "send_daily_summary"
+        private const val KEY_HAS_COMPLETED_INITIAL_TEST = "has_completed_initial_test"
         private const val KEY_PAUSED_ERROR = "paused_error"
         private const val KEY_PAUSED_ERROR_CODE = "paused_error_code"
         private const val KEY_QUEUE_JSON = "queue_json"
         private const val KEY_DEDUPE_JSON = "dedupe_json"
         private const val KEY_STATS_JSON = "stats_json"
+        private const val KEY_SCHEDULED_DAILY_AT_MS = "scheduled_daily_at_ms"
+        private const val KEY_SCHEDULED_DAILY_DAY = "scheduled_daily_day"
+        private const val KEY_RATE_LIMITED_UNTIL_WALL_MS = "rate_limited_until_wall_ms"
+        private const val KEY_RATE_LIMITED_MAX_WAIT_SEC = "rate_limited_max_wait_sec"
     }
 }
 
 /**
- * Lưu trữ bền cấu hình Telegram, thống kê theo ngày logic và hàng đợi tối đa 50 tin chống trùng.
+ * Lưu trữ bền cấu hình Telegram, mốc lịch 21:00, mốc chờ 429, thống kê ngày và hàng đợi tối đa 50 tin.
  */
 class TelegramStore internal constructor(
     private val backend: TelegramStorageBackend,
@@ -178,6 +197,75 @@ class TelegramStore internal constructor(
 
     fun getQueueSnapshot(): List<QueuedTelegramMessage> = synchronized(lock) {
         readLocked().queue.toList()
+    }
+
+    fun getScheduledDailySummary(): Pair<Long, String> = synchronized(lock) {
+        val data = readLocked()
+        data.scheduledDailySummaryAtMs to data.scheduledDailySummaryDay
+    }
+
+    fun setScheduledDailySummary(triggerAtMs: Long, guardDay: String) = synchronized(lock) {
+        val current = readLocked()
+        if (current.scheduledDailySummaryAtMs == triggerAtMs &&
+            current.scheduledDailySummaryDay == guardDay
+        ) {
+            return@synchronized
+        }
+        writeLocked(
+            current.copy(
+                scheduledDailySummaryAtMs = triggerAtMs,
+                scheduledDailySummaryDay = guardDay,
+            ),
+        )
+    }
+
+    fun hasDailySummaryForDay(guardDay: String): Boolean = synchronized(lock) {
+        if (guardDay.isBlank()) return@synchronized false
+        val dedupeKey = "daily_$guardDay"
+        val current = readLocked()
+        dedupeKey in current.knownDedupeKeys || current.queue.any { it.dedupeKey == dedupeKey }
+    }
+
+    fun getRateLimitRemainingSeconds(nowWallMillis: Long): Long = synchronized(lock) {
+        val current = readLocked()
+        val until = current.rateLimitedUntilWallMs
+        if (until <= 0L) return@synchronized 0L
+        val rawRemainingMs = until - nowWallMillis
+        if (rawRemainingMs <= 0L) {
+            writeLocked(
+                current.copy(
+                    rateLimitedUntilWallMs = 0L,
+                    rateLimitedMaxWaitSeconds = 0L,
+                ),
+            )
+            return@synchronized 0L
+        }
+        val capSec = current.rateLimitedMaxWaitSeconds.coerceIn(1L, 3_600L)
+        ((rawRemainingMs + 999L) / 1_000L).coerceIn(1L, capSec)
+    }
+
+    fun setRateLimitedUntil(nowWallMillis: Long, retryAfterSeconds: Long) = synchronized(lock) {
+        val safeSec = retryAfterSeconds.coerceIn(1L, 3_600L)
+        val current = readLocked()
+        writeLocked(
+            current.copy(
+                rateLimitedUntilWallMs = nowWallMillis + safeSec * 1_000L,
+                rateLimitedMaxWaitSeconds = safeSec,
+            ),
+        )
+    }
+
+    fun clearRateLimit() = synchronized(lock) {
+        val current = readLocked()
+        if (current.rateLimitedUntilWallMs == 0L && current.rateLimitedMaxWaitSeconds == 0L) {
+            return@synchronized
+        }
+        writeLocked(
+            current.copy(
+                rateLimitedUntilWallMs = 0L,
+                rateLimitedMaxWaitSeconds = 0L,
+            ),
+        )
     }
 
     fun toSafeMapForDart(): Map<String, Any> = synchronized(lock) {
@@ -200,23 +288,34 @@ class TelegramStore internal constructor(
         chatId: String? = null,
         sendAfterSession: Boolean? = null,
         sendDailySummary: Boolean? = null,
+        resumePaused: Boolean = true,
     ): TelegramConfig = synchronized(lock) {
         val current = readLocked()
         val oldCfg = current.config
         val nextToken = if (botToken != null) botToken.trim() else oldCfg.botToken
         val nextChatId = if (chatId != null) chatId.trim() else oldCfg.chatId
         val credentialsChanged = nextToken != oldCfg.botToken || nextChatId != oldCfg.chatId
+        val shouldClearPause = credentialsChanged || resumePaused
+        val nextDailyEnabled = sendDailySummary ?: oldCfg.sendDailySummary
 
         val nextCfg = oldCfg.copy(
             botToken = nextToken,
             chatId = nextChatId,
             sendAfterSession = sendAfterSession ?: oldCfg.sendAfterSession,
-            sendDailySummary = sendDailySummary ?: oldCfg.sendDailySummary,
-            // Khi sửa token hoặc chat id, tự gỡ trạng thái tạm dừng để gửi tiếp hàng đợi.
-            pausedError = if (credentialsChanged) null else oldCfg.pausedError,
-            pausedErrorCode = if (credentialsChanged) null else oldCfg.pausedErrorCode,
+            sendDailySummary = nextDailyEnabled,
+            pausedError = if (shouldClearPause) null else oldCfg.pausedError,
+            pausedErrorCode = if (shouldClearPause) null else oldCfg.pausedErrorCode,
         )
-        writeLocked(current.copy(config = nextCfg))
+        val clearDailySchedule = !nextCfg.isConfigured || !nextDailyEnabled
+        writeLocked(
+            current.copy(
+                config = nextCfg,
+                scheduledDailySummaryAtMs = if (clearDailySchedule) 0L else current.scheduledDailySummaryAtMs,
+                scheduledDailySummaryDay = if (clearDailySchedule) "" else current.scheduledDailySummaryDay,
+                rateLimitedUntilWallMs = if (credentialsChanged) 0L else current.rateLimitedUntilWallMs,
+                rateLimitedMaxWaitSeconds = if (credentialsChanged) 0L else current.rateLimitedMaxWaitSeconds,
+            ),
+        )
         nextCfg
     }
 
@@ -225,15 +324,25 @@ class TelegramStore internal constructor(
         chatId: String,
     ): TelegramConfig = synchronized(lock) {
         val current = readLocked()
-        val nextCfg = current.config.copy(
+        val oldCfg = current.config
+        val isFirstTest = !oldCfg.hasCompletedInitialTest
+        val nextCfg = oldCfg.copy(
             botToken = botToken.trim(),
             chatId = chatId.trim(),
-            sendAfterSession = true,
-            sendDailySummary = true,
+            // Chỉ tự bật mặc định cả 2 công tắc ở lần gửi thử thành công đầu tiên.
+            sendAfterSession = if (isFirstTest) true else oldCfg.sendAfterSession,
+            sendDailySummary = if (isFirstTest) true else oldCfg.sendDailySummary,
+            hasCompletedInitialTest = true,
             pausedError = null,
             pausedErrorCode = null,
         )
-        writeLocked(current.copy(config = nextCfg))
+        writeLocked(
+            current.copy(
+                config = nextCfg,
+                rateLimitedUntilWallMs = 0L,
+                rateLimitedMaxWaitSeconds = 0L,
+            ),
+        )
         nextCfg
     }
 
@@ -243,6 +352,10 @@ class TelegramStore internal constructor(
             current.copy(
                 config = TelegramConfig(),
                 queue = emptyList(),
+                scheduledDailySummaryAtMs = 0L,
+                scheduledDailySummaryDay = "",
+                rateLimitedUntilWallMs = 0L,
+                rateLimitedMaxWaitSeconds = 0L,
             ),
         )
     }
@@ -257,7 +370,6 @@ class TelegramStore internal constructor(
         val guardDay = input.guardDay.ifBlank { fallbackGuardDay }
         val existingDayStats = current.dailyStatsByDay[guardDay] ?: DailyStudyStats(guardDay)
 
-        // Bỏ qua nếu sessionId đã được nhận trước đó (ở ngày này hoặc ngày khác).
         val alreadyRecorded = current.dailyStatsByDay.values.any {
             input.sessionId in it.recordedSessionIds
         }
@@ -343,6 +455,8 @@ class TelegramStore internal constructor(
                 config = current.config.copy(pausedError = null, pausedErrorCode = null),
                 queue = remaining,
                 knownDedupeKeys = nextKeys,
+                rateLimitedUntilWallMs = 0L,
+                rateLimitedMaxWaitSeconds = 0L,
             ),
         )
     }

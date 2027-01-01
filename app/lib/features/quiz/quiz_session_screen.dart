@@ -205,28 +205,46 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       _settlementError = null;
     });
 
+    // Chụp sẵn dữ liệu cần báo cáo Telegram trước khi await để không đọc `widget` sau `dispose`.
+    final parent = widget.parent;
+    final lessonTitle = widget.lesson.title;
+    final itemTextById = {
+      for (final q in widget.questions) q.item.id: q.item.enText,
+    };
+    final attemptsSnapshot = List<QuestionAttempt>.unmodifiable(_attempts);
+    final nowFn = widget._currentTime;
+
     try {
       final result = await widget.repository.settleCompletedSession(
         sessionId: widget.sessionId,
         lesson: widget.lesson,
-        attempts: List.unmodifiable(_attempts),
+        attempts: attemptsSnapshot,
         startedAt: _startedAt,
         guard: widget.guard,
       );
+
+      // Gửi báo cáo Telegram TRƯỚC khi kiểm tra `mounted` để rời màn hình sớm không bị mất báo cáo.
+      // Lỗi ví còn thử lại được thì chưa gửi; lỗi kênh Telegram bị nuốt hoàn toàn.
+      final isRetryableWalletError =
+          result.walletError && result.canRetryCredit;
+      if (!isRetryableWalletError && parent != null) {
+        unawaited(
+          _sendTelegramSessionReport(
+            parent: parent,
+            result: result,
+            lessonTitle: lessonTitle,
+            itemTextById: itemTextById,
+            attempts: attemptsSnapshot,
+            now: nowFn(),
+          ),
+        );
+      }
 
       if (!mounted) return;
       setState(() {
         _settling = false;
         _settlement = result;
       });
-
-      // Chỉ báo cáo Telegram khi phiên đã chốt xong (lỗi ví còn thử lại được thì đợi kết quả cuối).
-      // Gọi không chờ và nuốt lỗi kênh để không ảnh hưởng luồng học và cộng phút.
-      final isRetryableWalletError =
-          result.walletError && result.canRetryCredit;
-      if (!isRetryableWalletError) {
-        unawaited(_notifyTelegramSession(result));
-      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -236,28 +254,30 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     }
   }
 
-  Future<void> _notifyTelegramSession(SessionSettlementResult result) async {
-    final parent = widget.parent;
-    if (parent == null) return;
+  static Future<void> _sendTelegramSessionReport({
+    required ParentBridge parent,
+    required SessionSettlementResult result,
+    required String lessonTitle,
+    required Map<String, String> itemTextById,
+    required List<QuestionAttempt> attempts,
+    required DateTime now,
+  }) async {
     try {
-      final itemTextById = {
-        for (final q in widget.questions) q.item.id: q.item.enText,
-      };
       final wrongWords = [
-        for (final a in _attempts)
+        for (final a in attempts)
           if (!a.firstTryCorrect) itemTextById[a.itemId] ?? a.itemId,
       ];
-      final fastGuessCount = _attempts.where((a) => a.tooFast).length;
+      final fastGuessCount = attempts.where((a) => a.tooFast).length;
       final guardState = result.updatedGuardState;
       final guardDay =
           (guardState != null && guardState.lastResetDate.isNotEmpty)
           ? guardState.lastResetDate
-          : RewardPolicy.guardDayFor(widget._currentTime());
+          : RewardPolicy.guardDayFor(now);
 
       await parent.recordSession(
         SessionReportPayload(
           sessionId: result.sessionId,
-          lessonTitle: widget.lesson.title,
+          lessonTitle: lessonTitle,
           guardDay: guardDay,
           totalQuestions: result.decision.totalQuestions,
           firstTryCorrect: result.decision.firstTryCorrect,

@@ -18,11 +18,13 @@ class FakeParentBridge implements ParentBridge {
   bool nextEndFilePickExpired = false;
   String? nextPickedZipPath;
   void Function()? onPickFile;
+  Future<String?> Function()? pickZipOverride;
 
   String _botToken = '';
   String _chatId = '';
   bool _sendAfterSession = false;
   bool _sendDailySummary = false;
+  bool _hasCompletedInitialTest = false;
   String pausedTelegramError = '';
   int pendingTelegramQueue = 0;
   List<TelegramChatCandidate> fakeChatCandidates = const [];
@@ -193,6 +195,10 @@ class FakeParentBridge implements ParentBridge {
         message: 'Khu vực phụ huynh chưa mở khóa.',
       );
     }
+    final override = pickZipOverride;
+    if (override != null) {
+      return override();
+    }
     onPickFile?.call();
     return nextPickedZipPath;
   }
@@ -225,13 +231,20 @@ class FakeParentBridge implements ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool resumePaused = true,
   }) async {
+    final credentialsChanged =
+        (botToken != null &&
+            botToken.trim().isNotEmpty &&
+            botToken.trim() != _botToken) ||
+        (chatId != null && chatId.trim() != _chatId);
     if (botToken != null && botToken.trim().isNotEmpty) {
       _botToken = botToken.trim();
-      pausedTelegramError = '';
     }
     if (chatId != null) {
       _chatId = chatId.trim();
+    }
+    if (credentialsChanged || resumePaused) {
       pausedTelegramError = '';
     }
     if (sendAfterSession != null) _sendAfterSession = sendAfterSession;
@@ -245,6 +258,7 @@ class FakeParentBridge implements ParentBridge {
     _chatId = '';
     _sendAfterSession = false;
     _sendDailySummary = false;
+    _hasCompletedInitialTest = false;
     pausedTelegramError = '';
     pendingTelegramQueue = 0;
     return _telegramSnapshot();
@@ -283,8 +297,11 @@ class FakeParentBridge implements ParentBridge {
     }
     _botToken = token;
     _chatId = chat;
-    _sendAfterSession = true;
-    _sendDailySummary = true;
+    if (!_hasCompletedInitialTest) {
+      _sendAfterSession = true;
+      _sendDailySummary = true;
+      _hasCompletedInitialTest = true;
+    }
     pausedTelegramError = '';
     return _telegramSnapshot();
   }

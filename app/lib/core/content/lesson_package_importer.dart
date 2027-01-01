@@ -247,6 +247,7 @@ class LessonPackageImporter {
     final importedRoot = Directory(p.join(_storageRoot.path, 'imported'));
     final targetDir = Directory(p.join(importedRoot.path, fingerprint));
     final existedBefore = await targetDir.exists();
+    var transactionCommitted = false;
 
     onProgress?.call(0.2, 'Đang giải nén file âm thanh...');
 
@@ -316,27 +317,36 @@ class LessonPackageImporter {
         }
       });
 
-      onProgress?.call(0.9, 'Đang dọn thư mục cũ...');
-      await _cleanupUnusedImportedDirectories(importedRoot);
-      onProgress?.call(1.0, 'Hoàn tất nhập gói bài học.');
-
-      return ManualImportResult(
-        packageId: packageId,
-        grade: validated.grade,
-        addedUnitCount: preview.addedUnitCount,
-        updatedUnitCount: preview.updatedUnitCount,
-        totalItemCount: validated.totalItemCount,
-        extractedDirPath: targetDir.path,
-      );
+      transactionCommitted = true;
     } catch (_) {
-      // Hỏng giữa chừng -> xóa thư mục dở nếu là thư mục mới tạo.
-      if (!existedBefore && await targetDir.exists()) {
+      // Chỉ xóa thư mục dở nếu transaction CHƯA commit; sau commit tuyệt đối không xóa targetDir.
+      if (!transactionCommitted && !existedBefore && await targetDir.exists()) {
         try {
           await targetDir.delete(recursive: true);
         } catch (_) {}
       }
       rethrow;
     }
+
+    // Dọn thư mục cũ và cập nhật tiến độ sau khi transaction đã commit: lỗi không được xóa targetDir.
+    try {
+      onProgress?.call(0.9, 'Đang dọn thư mục cũ...');
+    } catch (_) {}
+    try {
+      await _cleanupUnusedImportedDirectories(importedRoot);
+    } catch (_) {}
+    try {
+      onProgress?.call(1.0, 'Hoàn tất nhập gói bài học.');
+    } catch (_) {}
+
+    return ManualImportResult(
+      packageId: packageId,
+      grade: validated.grade,
+      addedUnitCount: preview.addedUnitCount,
+      updatedUnitCount: preview.updatedUnitCount,
+      totalItemCount: validated.totalItemCount,
+      extractedDirPath: targetDir.path,
+    );
   }
 
   static void _extractManualFilesSync(

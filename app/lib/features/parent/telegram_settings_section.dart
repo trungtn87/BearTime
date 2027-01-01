@@ -145,6 +145,7 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
   Future<void> _saveConfig({
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool resumePaused = true,
   }) async {
     if (_busy) return;
     setState(() {
@@ -161,6 +162,7 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
         chatId: _chatIdController.text.trim(),
         sendAfterSession: sendAfterSession ?? _config.sendAfterSession,
         sendDailySummary: sendDailySummary ?? _config.sendDailySummary,
+        resumePaused: resumePaused,
       );
       if (!mounted) return;
       _tokenController.clear();
@@ -366,7 +368,10 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
                 value: _config.sendAfterSession,
                 onChanged: _busy
                     ? null
-                    : (val) => _saveConfig(sendAfterSession: val),
+                    : (val) => _saveConfig(
+                        sendAfterSession: val,
+                        resumePaused: false,
+                      ),
               ),
               SwitchListTile(
                 key: const Key('telegram_daily_summary_switch'),
@@ -375,7 +380,10 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
                 value: _config.sendDailySummary,
                 onChanged: _busy
                     ? null
-                    : (val) => _saveConfig(sendDailySummary: val),
+                    : (val) => _saveConfig(
+                        sendDailySummary: val,
+                        resumePaused: false,
+                      ),
               ),
               if (_config.pendingQueueCount > 0)
                 Text(

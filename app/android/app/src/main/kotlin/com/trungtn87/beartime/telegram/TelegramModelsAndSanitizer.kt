@@ -11,6 +11,7 @@ data class TelegramConfig(
     val chatId: String = "",
     val sendAfterSession: Boolean = false,
     val sendDailySummary: Boolean = false,
+    val hasCompletedInitialTest: Boolean = false,
     val pausedError: String? = null,
     val pausedErrorCode: Int? = null,
 ) {
@@ -190,9 +191,17 @@ object TelegramMessageFormatter {
     }
 }
 
+data class DailySummarySchedulePlan(
+    val isOverdueNow: Boolean,
+    val overdueGuardDay: String?,
+    val nextTriggerAtMs: Long,
+    val nextGuardDay: String,
+    val delayMs: Long,
+)
+
 /**
  * Tính lịch gửi tóm tắt cuối ngày lúc 21:00 giờ địa phương và ngày logic mục tiêu
- * (kể cả trường hợp bị gửi trễ sau mốc reset 05:00 sáng hôm sau).
+ * (kể cả trường hợp bị gửi trễ sau mốc reset 05:00 sáng hôm sau hoặc máy tắt qua 21:00).
  */
 object DailySummarySchedulePolicy {
     const val SUMMARY_HOUR_LOCAL = 21
@@ -201,6 +210,14 @@ object DailySummarySchedulePolicy {
         nowWallMillis: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long {
+        val (nextTriggerAtMs, _) = computeNextTriggerAt(nowWallMillis, zoneId)
+        return (nextTriggerAtMs - nowWallMillis).coerceAtLeast(1_000L)
+    }
+
+    fun computeNextTriggerAt(
+        nowWallMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Pair<Long, String> {
         val nowZoned = Instant.ofEpochMilli(nowWallMillis).atZone(zoneId)
         val today21 = nowZoned.toLocalDate()
             .atTime(SUMMARY_HOUR_LOCAL, 0, 0)
@@ -210,7 +227,36 @@ object DailySummarySchedulePolicy {
         } else {
             today21.plusDays(1)
         }
-        return (nextRun.toInstant().toEpochMilli() - nowWallMillis).coerceAtLeast(1_000L)
+        return nextRun.toInstant().toEpochMilli() to nextRun.toLocalDate().toString()
+    }
+
+    /**
+     * Lập kế hoạch cho lần đặt lịch tóm tắt 21:00:
+     * - Lần đầu bật (`scheduledAtMs <= 0L`): không gửi bù, hẹn 21:00 kế tiếp.
+     * - Nếu mốc đã hẹn bị quá hạn (`nowWallMillis >= scheduledAtMs`) và chưa có `daily_<ngày>`:
+     *   báo `isOverdueNow = true` với `overdueGuardDay = scheduledGuardDay` để chạy ngay lập tức,
+     *   đồng thời trả mốc 21:00 kế tiếp.
+     */
+    fun planSchedule(
+        nowWallMillis: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        scheduledAtMs: Long,
+        scheduledGuardDay: String,
+        hasSummaryForScheduledDay: Boolean,
+    ): DailySummarySchedulePlan {
+        val (nextTriggerAtMs, nextGuardDay) = computeNextTriggerAt(nowWallMillis, zoneId)
+        val delayMs = (nextTriggerAtMs - nowWallMillis).coerceAtLeast(1_000L)
+        val overdue = scheduledAtMs > 0L &&
+            scheduledGuardDay.isNotBlank() &&
+            nowWallMillis >= scheduledAtMs &&
+            !hasSummaryForScheduledDay
+        return DailySummarySchedulePlan(
+            isOverdueNow = overdue,
+            overdueGuardDay = if (overdue) scheduledGuardDay else null,
+            nextTriggerAtMs = nextTriggerAtMs,
+            nextGuardDay = nextGuardDay,
+            delayMs = delayMs,
+        )
     }
 
     /**

@@ -24,7 +24,11 @@ class TelegramQueueWorker(
 ) : Worker(appContext, params) {
     override fun doWork(): Result {
         val store = TelegramStore.getInstance(applicationContext)
-        val decision = TelegramQueueProcessor.processQueue(store, TelegramHttpApiClient())
+        val decision = TelegramQueueProcessor.processQueue(
+            store = store,
+            apiClient = TelegramHttpApiClient(),
+            nowWallMillis = System.currentTimeMillis(),
+        )
         return when (decision) {
             is QueueProcessDecision.Done,
             is QueueProcessDecision.Paused,
@@ -42,7 +46,7 @@ class TelegramQueueWorker(
 }
 
 /**
- * Worker tạo và đẩy tin nhắn tóm tắt cuối ngày lúc 21:00 vào hàng đợi, sau đó tự đặt lịch ngày kế tiếp.
+ * Worker tạo và đẩy tin nhắn tóm tắt cuối ngày lúc 21:00 vào hàng đợi, sau đó đặt lịch ngày kế tiếp.
  */
 class TelegramDailySummaryWorker(
     appContext: Context,
@@ -55,12 +59,15 @@ class TelegramDailySummaryWorker(
         val cfg = store.getConfig()
 
         if (cfg.isConfigured && cfg.sendDailySummary) {
-            val targetDay = DailySummarySchedulePolicy.targetGuardDayForSummary(now, zone)
+            val (_, scheduledDay) = store.getScheduledDailySummary()
+            val targetDay = scheduledDay.ifBlank {
+                DailySummarySchedulePolicy.targetGuardDayForSummary(now, zone)
+            }
             val walletTotals = GuardStateStore.getInstance(applicationContext)
                 .getDailyTotals(targetDay, nowWallMillis = now)
             store.enqueueDailySummaryIfNeeded(targetDay, walletTotals, now)
             if (store.getQueueSnapshot().isNotEmpty() && store.getConfig().pausedError == null) {
-                TelegramWorkScheduler.enqueueQueueDrain(applicationContext)
+                TelegramWorkScheduler.enqueueQueueDrain(applicationContext, now)
             }
             TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(applicationContext, now)
         }
@@ -70,6 +77,10 @@ class TelegramDailySummaryWorker(
 
 /**
  * Điều phối WorkManager cho hàng đợi gửi tin và lịch tóm tắt cuối ngày 21:00.
+ *
+ * - Hàng đợi không dùng `REPLACE` để tránh hủy worker đang gửi (gây gửi trùng) và tránh bỏ qua mốc 429.
+ * - Lịch 21:00 lưu mốc đã hẹn; nếu đã quá hạn mà chưa có `daily_<ngày>` thì tạo tin chạy ngay trước khi
+ *   đặt lịch 21:00 kế tiếp; lần đầu bật không gửi bù.
  */
 object TelegramWorkScheduler {
     private const val WORK_QUEUE = "beartime_telegram_queue"
@@ -79,14 +90,36 @@ object TelegramWorkScheduler {
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
 
-    fun enqueueQueueDrain(context: Context) {
+    fun enqueueQueueDrain(
+        context: Context,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ) {
+        val appContext = context.applicationContext
+        val store = TelegramStore.getInstance(appContext)
+        val remaining429 = store.getRateLimitRemainingSeconds(nowWallMillis)
+        if (remaining429 > 0L) {
+            // Đang chờ 429: không hủy/đè lịch chờ; chỉ đảm bảo có lịch chờ đúng retry_after.
+            val delayed = OneTimeWorkRequestBuilder<TelegramQueueWorker>()
+                .setConstraints(networkConstraints())
+                .setInitialDelay(remaining429, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build()
+            WorkManager.getInstance(appContext).enqueueUniqueWork(
+                WORK_QUEUE,
+                ExistingWorkPolicy.KEEP,
+                delayed,
+            )
+            return
+        }
+
+        // Dùng APPEND_OR_REPLACE: không hủy worker đang chạy và không bỏ sót tin vừa thêm vào cuối hàng đợi.
         val request = OneTimeWorkRequestBuilder<TelegramQueueWorker>()
             .setConstraints(networkConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
             WORK_QUEUE,
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
@@ -100,7 +133,7 @@ object TelegramWorkScheduler {
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             WORK_QUEUE,
-            ExistingWorkPolicy.REPLACE,
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
     }
@@ -111,17 +144,36 @@ object TelegramWorkScheduler {
     ) {
         val appContext = context.applicationContext
         val wm = WorkManager.getInstance(appContext)
-        val cfg = TelegramStore.getInstance(appContext).getConfig()
+        val store = TelegramStore.getInstance(appContext)
+        val cfg = store.getConfig()
         if (!cfg.isConfigured || !cfg.sendDailySummary) {
+            store.setScheduledDailySummary(0L, "")
             wm.cancelUniqueWork(WORK_DAILY_SUMMARY)
             return
         }
-        val delayMs = DailySummarySchedulePolicy.computeNextTriggerDelayMs(
+
+        val zone = ZoneId.systemDefault()
+        val (scheduledAtMs, scheduledDay) = store.getScheduledDailySummary()
+        val plan = DailySummarySchedulePolicy.planSchedule(
             nowWallMillis = nowWallMillis,
-            zoneId = ZoneId.systemDefault(),
+            zoneId = zone,
+            scheduledAtMs = scheduledAtMs,
+            scheduledGuardDay = scheduledDay,
+            hasSummaryForScheduledDay = store.hasDailySummaryForDay(scheduledDay),
         )
+
+        if (plan.isOverdueNow && plan.overdueGuardDay != null) {
+            val totals = GuardStateStore.getInstance(appContext)
+                .getDailyTotals(plan.overdueGuardDay, nowWallMillis = nowWallMillis)
+            store.enqueueDailySummaryIfNeeded(plan.overdueGuardDay, totals, nowWallMillis)
+            if (store.getQueueSnapshot().isNotEmpty() && store.getConfig().pausedError == null) {
+                enqueueQueueDrain(appContext, nowWallMillis)
+            }
+        }
+
+        store.setScheduledDailySummary(plan.nextTriggerAtMs, plan.nextGuardDay)
         val request = OneTimeWorkRequestBuilder<TelegramDailySummaryWorker>()
-            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setInitialDelay(plan.delayMs, TimeUnit.MILLISECONDS)
             .build()
         wm.enqueueUniqueWork(
             WORK_DAILY_SUMMARY,

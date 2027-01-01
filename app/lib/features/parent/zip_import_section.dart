@@ -105,7 +105,13 @@ class _ZipImportSectionState extends State<ZipImportSection> {
       return;
     }
 
-    await _previewLocalZip(pickedPath, isOwnedTempFile: false);
+    if (!mounted) {
+      _deleteTempFileQuietly(pickedPath);
+      return;
+    }
+
+    // Kotlin pickZipFile sao chép SAF URI vào cacheDir/beartime_pick_*.zip -> luôn xóa sau khi xem trước/lỗi/hủy.
+    await _previewLocalZip(pickedPath, isOwnedTempFile: true);
   }
 
   Future<void> _downloadFromUrl() async {
@@ -144,6 +150,13 @@ class _ZipImportSectionState extends State<ZipImportSection> {
       final tempDir = Directory(
         p.join(repo.lessonsStorageRoot.path, 'tmp_downloads'),
       );
+      if (tempDir.existsSync()) {
+        for (final entity in tempDir.listSync()) {
+          if (entity is File && entity.path.endsWith('.zip')) {
+            _deleteTempFileQuietly(entity.path);
+          }
+        }
+      }
       final downloadedFile = await downloader.downloadToTempFile(
         url: url,
         tempDir: tempDir,
@@ -233,18 +246,16 @@ class _ZipImportSectionState extends State<ZipImportSection> {
     try {
       final preview = await repo.previewManualZipFile(filePath);
       if (!mounted) {
-        if (isOwnedTempFile) _deleteTempFileQuietly(filePath);
         return;
       }
       _deleteTempFileQuietly(_pendingTempZipPath);
-      _pendingTempZipPath = isOwnedTempFile ? filePath : null;
+      _pendingTempZipPath = null;
       setState(() {
         _busy = false;
         _statusText = null;
         _preview = preview;
       });
     } on LessonImportException catch (e) {
-      if (isOwnedTempFile) _deleteTempFileQuietly(filePath);
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -252,13 +263,17 @@ class _ZipImportSectionState extends State<ZipImportSection> {
         _errorText = e.message;
       });
     } catch (_) {
-      if (isOwnedTempFile) _deleteTempFileQuietly(filePath);
       if (!mounted) return;
       setState(() {
         _busy = false;
         _statusText = null;
         _errorText = 'Gói zip không hợp lệ hoặc không đọc được.';
       });
+    } finally {
+      // Toàn bộ nội dung đã được đọc vào ValidatedLessonZip (hoặc đã lỗi) -> xóa ngay file tạm (tới 100 MB).
+      if (isOwnedTempFile) {
+        _deleteTempFileQuietly(filePath);
+      }
     }
   }
 

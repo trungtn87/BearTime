@@ -1,5 +1,7 @@
 package com.trungtn87.beartime.parent
 
+import java.io.File
+import java.nio.file.Files
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -46,5 +48,25 @@ class TemporaryFilePickExemptionTest {
         exemption.begin("android", 1_000L)
         assertNull(exemption.activePackage(1_500L))
         assertTrue(exemption.isActive(1_500L))
+    }
+
+    @Test
+    fun cleansUpStalePickedZipFilesWithoutTouchingOtherCacheFiles() {
+        val dir = Files.createTempDirectory("beartime_cache_test").toFile()
+        try {
+            val stale1 = File(dir, "beartime_pick_1001.zip").apply { writeText("old1") }
+            val stale2 = File(dir, "beartime_pick_1002.zip").apply { writeText("old2") }
+            val keep = File(dir, "beartime_pick_1003.zip").apply { writeText("current") }
+            val unrelated = File(dir, "other_file.txt").apply { writeText("keep") }
+
+            ParentMethodHandler.cleanupStalePickedZipFiles(dir, keepFileName = keep.name)
+
+            assertFalse(stale1.exists())
+            assertFalse(stale2.exists())
+            assertTrue(keep.exists())
+            assertTrue(unrelated.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

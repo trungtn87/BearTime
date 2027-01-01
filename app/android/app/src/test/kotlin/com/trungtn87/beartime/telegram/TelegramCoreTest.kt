@@ -7,6 +7,9 @@ import com.trungtn87.beartime.guard.GuardStorageBackend
 import com.trungtn87.beartime.guard.GuardWalletSnapshot
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -92,17 +95,20 @@ class TelegramCoreTest {
         assertEquals(2, store.getQueueSnapshot().size)
 
         // 3. Lỗi 429 -> chờ đúng retry_after (47 giây), giữ nguyên tin 1.
+        val tRateLimit = 500_000L
         val rateDecision = TelegramQueueProcessor.processQueue(
             store,
             FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.RateLimited(47L)))),
+            nowWallMillis = tRateLimit,
         )
         assertEquals(QueueProcessDecision.RetryAfterDelay(47L), rateDecision)
         assertEquals(2, store.getQueueSnapshot().size)
 
-        // 4. Lỗi 401 -> dừng, giữ tin, lưu lỗi an toàn; lần chạy tiếp vẫn Paused cho tới khi sửa cấu hình.
+        // 4. Hết 47 giây -> gặp lỗi 401 -> dừng, giữ tin, lưu lỗi an toàn; lần chạy tiếp vẫn Paused cho tới khi sửa cấu hình.
         val clientErrDecision = TelegramQueueProcessor.processQueue(
             store,
             FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.PermanentClientError(401)))),
+            nowWallMillis = tRateLimit + 47_000L,
         )
         assertEquals(QueueProcessDecision.Paused, clientErrDecision)
         assertEquals(2, store.getQueueSnapshot().size)
@@ -285,5 +291,175 @@ class TelegramCoreTest {
         )
         val msg = store.getQueueSnapshot().single()
         assertTrue(msg.text.contains("Số phiên học: 0"))
+    }
+
+    @Test
+    fun dailySchedulePlanRunsImmediatelyWhenOverdueAndDoesNotCatchUpOnFirstEnable() {
+        val day1Morning = wallMillis(2027, 1, 1, 10, 0)
+        val day1At2100 = wallMillis(2027, 1, 1, 21, 0)
+        val day1Late = wallMillis(2027, 1, 1, 22, 30)
+        val day2Morning = wallMillis(2027, 1, 2, 7, 15)
+        val day2At2100 = wallMillis(2027, 1, 2, 21, 0)
+
+        // 1. Lần đầu bật (chưa có mốc đã hẹn) lúc 22:30 -> KHÔNG gửi bù hôm nay, hẹn 21:00 hôm sau.
+        val firstEnableLate = DailySummarySchedulePolicy.planSchedule(
+            nowWallMillis = day1Late,
+            zoneId = zone,
+            scheduledAtMs = 0L,
+            scheduledGuardDay = "",
+            hasSummaryForScheduledDay = false,
+        )
+        assertFalse(firstEnableLate.isOverdueNow)
+        assertNull(firstEnableLate.overdueGuardDay)
+        assertEquals("2027-01-02", firstEnableLate.nextGuardDay)
+        assertEquals(day2At2100, firstEnableLate.nextTriggerAtMs)
+
+        // 2. Đã hẹn 2027-01-01 21:00, nhưng máy tắt tới 2027-01-01 22:30 mới bật (hoặc đổi giờ / lưu config) -> quá hạn & chưa có tin -> chạy ngay!
+        val overdueSameNight = DailySummarySchedulePolicy.planSchedule(
+            nowWallMillis = day1Late,
+            zoneId = zone,
+            scheduledAtMs = day1At2100,
+            scheduledGuardDay = "2027-01-01",
+            hasSummaryForScheduledDay = false,
+        )
+        assertTrue(overdueSameNight.isOverdueNow)
+        assertEquals("2027-01-01", overdueSameNight.overdueGuardDay)
+        assertEquals("2027-01-02", overdueSameNight.nextGuardDay)
+
+        // 3. Máy tắt qua đêm tới 07:15 sáng hôm sau (sau 05:00) -> quá hạn -> chạy ngay cho 2027-01-01, hẹn tiếp 2027-01-02 21:00.
+        val overdueNextMorning = DailySummarySchedulePolicy.planSchedule(
+            nowWallMillis = day2Morning,
+            zoneId = zone,
+            scheduledAtMs = day1At2100,
+            scheduledGuardDay = "2027-01-01",
+            hasSummaryForScheduledDay = false,
+        )
+        assertTrue(overdueNextMorning.isOverdueNow)
+        assertEquals("2027-01-01", overdueNextMorning.overdueGuardDay)
+        assertEquals("2027-01-02", overdueNextMorning.nextGuardDay)
+        assertEquals(day2At2100, overdueNextMorning.nextTriggerAtMs)
+
+        // 4. Đã có daily_2027-01-01 rồi -> không gửi bù lần hai.
+        val alreadySent = DailySummarySchedulePolicy.planSchedule(
+            nowWallMillis = day1Late,
+            zoneId = zone,
+            scheduledAtMs = day1At2100,
+            scheduledGuardDay = "2027-01-01",
+            hasSummaryForScheduledDay = true,
+        )
+        assertFalse(alreadySent.isOverdueNow)
+
+        // 5. Còn trước 21:00 -> chưa quá hạn, giữ mốc 21:00 hôm nay.
+        val beforeDeadline = DailySummarySchedulePolicy.planSchedule(
+            nowWallMillis = day1Morning,
+            zoneId = zone,
+            scheduledAtMs = day1At2100,
+            scheduledGuardDay = "2027-01-01",
+            hasSummaryForScheduledDay = false,
+        )
+        assertFalse(beforeDeadline.isOverdueNow)
+        assertEquals(day1At2100, beforeDeadline.nextTriggerAtMs)
+    }
+
+    @Test
+    fun queueProcessorSerializesConcurrentWorkersAndEnforcesPersisted429Cooldown() {
+        val store = TelegramStore(InMemoryTelegramBackend())
+        store.saveConfig("111:FAKE_TOKEN_1234", "555", sendAfterSession = true, sendDailySummary = false)
+        store.enqueueMessage("session_a", "Msg A", 1L)
+
+        val firstEntered = CountDownLatch(1)
+        val allowFirstFinish = CountDownLatch(1)
+        val sent = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+        val slowClient = object : TelegramApiClient {
+            override fun sendMessage(botToken: String, chatId: String, text: String): TelegramSendOutcome {
+                sent.add(text)
+                if (text == "Msg A") {
+                    firstEntered.countDown()
+                    allowFirstFinish.await(3, TimeUnit.SECONDS)
+                }
+                return TelegramSendOutcome.Success
+            }
+
+            override fun getUpdates(botToken: String): TelegramUpdatesOutcome =
+                TelegramUpdatesOutcome.Success(emptyList())
+        }
+
+        val pool = Executors.newFixedThreadPool(2)
+        val f1 = pool.submit<QueueProcessDecision> {
+            TelegramQueueProcessor.processQueue(store, slowClient, nowWallMillis = 10_000L)
+        }
+        assertTrue(firstEntered.await(3, TimeUnit.SECONDS))
+
+        // Trong khi luồng 1 đang gửi Msg A: thêm Msg B và luồng 2 cùng gọi processQueue.
+        store.enqueueMessage("session_b", "Msg B", 2L)
+        val f2 = pool.submit<QueueProcessDecision> {
+            TelegramQueueProcessor.processQueue(store, slowClient, nowWallMillis = 10_100L)
+        }
+
+        allowFirstFinish.countDown()
+        assertEquals(QueueProcessDecision.Done, f1.get(3, TimeUnit.SECONDS))
+        assertEquals(QueueProcessDecision.Done, f2.get(3, TimeUnit.SECONDS))
+        pool.shutdown()
+
+        // Mỗi tin chỉ gửi đúng 1 lần, không gửi trùng và không sót Msg B!
+        assertEquals(listOf("Msg A", "Msg B"), sent)
+        assertTrue(store.getQueueSnapshot().isEmpty())
+
+        // Kiểm tra lưu mốc chờ 429: không gửi lại khi chưa hết retry_after.
+        store.enqueueMessage("session_c", "Msg C", 3L)
+        val rateClient = FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.RateLimited(60L))))
+        val d1 = TelegramQueueProcessor.processQueue(store, rateClient, nowWallMillis = 100_000L)
+        assertEquals(QueueProcessDecision.RetryAfterDelay(60L), d1)
+        assertEquals(1, rateClient.sentTexts.size)
+
+        // Sau 15 giây -> vẫn còn 45 giây chờ -> KHÔNG gọi mạng!
+        val earlyClient = FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.Success)))
+        val d2 = TelegramQueueProcessor.processQueue(store, earlyClient, nowWallMillis = 115_000L)
+        assertEquals(QueueProcessDecision.RetryAfterDelay(45L), d2)
+        assertTrue(earlyClient.sentTexts.isEmpty())
+
+        // Đủ 60 giây -> gửi thành công!
+        val afterCooldownClient = FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.Success)))
+        val d3 = TelegramQueueProcessor.processQueue(store, afterCooldownClient, nowWallMillis = 160_000L)
+        assertEquals(QueueProcessDecision.Done, d3)
+        assertEquals(listOf("Msg C"), afterCooldownClient.sentTexts)
+    }
+
+    @Test
+    fun saveConfigWithoutCredentialChangeClearsPausedErrorAndSecondTestKeepsUserSwitches() {
+        val store = TelegramStore(InMemoryTelegramBackend())
+
+        // Lần gửi thử đầu tiên -> mặc định bật cả 2 công tắc.
+        val afterFirstTest = store.markTestSucceeded("111:FAKE_TOKEN_1234", "555")
+        assertTrue(afterFirstTest.sendAfterSession)
+        assertTrue(afterFirstTest.sendDailySummary)
+
+        // Phụ huynh tắt sendAfterSession.
+        store.saveConfig(sendAfterSession = false, resumePaused = false)
+        assertFalse(store.getConfig().sendAfterSession)
+        assertTrue(store.getConfig().sendDailySummary)
+
+        // Gửi thử lại lần 2 -> giữ nguyên công tắc phụ huynh đã tắt!
+        val afterSecondTest = store.markTestSucceeded("111:FAKE_TOKEN_1234", "555")
+        assertFalse(afterSecondTest.sendAfterSession)
+        assertTrue(afterSecondTest.sendDailySummary)
+
+        // Giả lập lỗi 403 tạm dừng hàng đợi -> bấm Lưu (không đổi token/chatId) phải gỡ tạm dừng.
+        store.enqueueMessage("session_retry_403", "Hello", 1L)
+        store.setPausedError(403, TelegramSanitizer.safeHttpErrorMessage(403))
+        assertNotNull(store.getConfig().pausedError)
+
+        store.saveConfig(chatId = "555", resumePaused = true)
+        assertNull(store.getConfig().pausedError)
+        val okClient = FakeTelegramApiClient(ArrayDeque(listOf(TelegramSendOutcome.Success)))
+        assertEquals(QueueProcessDecision.Done, TelegramQueueProcessor.processQueue(store, okClient))
+        assertEquals(listOf("Hello"), okClient.sentTexts)
+
+        // Sau clearConfig -> lần gửi thử tiếp theo là lần đầu -> bật lại cả 2 công tắc.
+        store.clearConfig()
+        val afterResetTest = store.markTestSucceeded("222:FAKE_TOKEN_5678", "666")
+        assertTrue(afterResetTest.sendAfterSession)
+        assertTrue(afterResetTest.sendDailySummary)
     }
 }
