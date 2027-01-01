@@ -83,7 +83,7 @@ Gửi từ Kotlin bằng WorkManager (ràng buộc có mạng), vì app Flutter 
 - Hai công tắc: "Sau mỗi phiên học" và "Tóm tắt cuối ngày (21:00)". Mặc định bật sau khi gửi thử thành công.
 - Ghi hướng dẫn tạo bot bằng BotFather vào README.
 
-**Nội dung** (tiếng Việt, chữ thường, không dùng `parse_mode`)
+**Nội dung** (tiếng Việt, văn bản thuần, không dùng `parse_mode`)
 - Sau phiên: tên bài, số câu đúng/tổng, số câu bấm quá nhanh, các từ sai, phút được cộng hoặc lý do không được, số phút còn lại.
 - Cuối ngày: số phiên, số phiên đạt, phút đã kiếm, phút đã dùng, các từ sai nhiều nhất (tối đa 10). Ngày không học vẫn gửi.
 - Không quá 4096 ký tự. Không gửi tên bé hay danh sách app.
