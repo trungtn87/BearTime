@@ -21,6 +21,7 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import com.trungtn87.beartime.MainActivity
+import com.trungtn87.beartime.telegram.TelegramWorkScheduler
 import java.util.Locale
 
 /**
@@ -177,6 +178,11 @@ class TimeGuardService : Service() {
         lastEventQueryWallMs = 0L
         val updated = store.load()
         updateNotificationIfNeeded(updated)
+        try {
+            TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(applicationContext)
+        } catch (_: RuntimeException) {
+            // Bỏ qua an toàn nếu WorkManager chưa sẵn sàng.
+        }
         if (isScreenInteractive()) {
             performTick()
         }

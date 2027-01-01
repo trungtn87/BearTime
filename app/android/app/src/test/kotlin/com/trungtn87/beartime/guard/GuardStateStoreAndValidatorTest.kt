@@ -126,5 +126,83 @@ class GuardStateStoreAndValidatorTest {
             GuardMethodValidator.validatePermissionName("unknownPermission")
                 is ValidationResult.Err,
         )
+
+        assertEquals(
+            ValidationResult.Ok(600),
+            GuardMethodValidator.validateAdjustRemainingSeconds(600),
+        )
+        assertEquals(
+            ValidationResult.Ok(-600),
+            GuardMethodValidator.validateAdjustRemainingSeconds(-600),
+        )
+        assertEquals(
+            ValidationResult.Ok(3600),
+            GuardMethodValidator.validateAdjustRemainingSeconds(3600),
+        )
+        assertEquals(
+            ValidationResult.Ok(-3600),
+            GuardMethodValidator.validateAdjustRemainingSeconds(-3600),
+        )
+        assertTrue(
+            GuardMethodValidator.validateAdjustRemainingSeconds(0) is ValidationResult.Err,
+        )
+        assertTrue(
+            GuardMethodValidator.validateAdjustRemainingSeconds(3601) is ValidationResult.Err,
+        )
+        assertTrue(
+            GuardMethodValidator.validateAdjustRemainingSeconds(-3601) is ValidationResult.Err,
+        )
+        assertTrue(
+            GuardMethodValidator.validateAdjustRemainingSeconds("600") is ValidationResult.Err,
+        )
+    }
+
+    @Test
+    fun adjustRemainingSecondsClampsPreservesEarnedAppliesResetAndClearsRemainderAtZero() {
+        val backend = InMemoryGuardBackend(
+            initial = GuardWalletSnapshot(
+                state = GuardState(
+                    remainingSeconds = 200,
+                    earnedTodaySeconds = 900,
+                    usedTodaySeconds = 700,
+                    isForceLocked = false,
+                    lastResetDate = "2026-12-31",
+                ),
+                remainderMillis = 650L,
+            ),
+        )
+        val store = GuardStateStore(backend) { zone }
+        val sameDay = wallMillis(2026, 12, 31, 14, 0)
+
+        // +10 phút không làm thay đổi earnedTodaySeconds.
+        val added = store.adjustRemainingSeconds(600, nowWallMillis = sameDay)
+        assertEquals(600, added.appliedSeconds)
+        assertEquals(800, added.state.remainingSeconds)
+        assertEquals(900, added.state.earnedTodaySeconds)
+        assertEquals(700, added.state.usedTodaySeconds)
+        assertEquals(650L, backend.read().remainderMillis)
+
+        // -1000 giây khi ví còn 800 -> kẹp về 0, appliedSeconds = -800, xóa phần lẻ ms.
+        val drained = store.adjustRemainingSeconds(-1000, nowWallMillis = sameDay)
+        assertEquals(-800, drained.appliedSeconds)
+        assertEquals(0, drained.state.remainingSeconds)
+        assertEquals(900, drained.state.earnedTodaySeconds)
+        assertEquals(700, drained.state.usedTodaySeconds)
+        assertEquals(0L, backend.read().remainderMillis)
+
+        // Kẹp trần 86400 giây.
+        store.setDebugRemainingSeconds(86_000, nowWallMillis = sameDay)
+        val capped = store.adjustRemainingSeconds(600, nowWallMillis = sameDay)
+        assertEquals(400, capped.appliedSeconds)
+        assertEquals(86_400, capped.state.remainingSeconds)
+
+        // Qua mốc 05:00 hôm sau -> reset về 0 TRƯỚC khi cộng +600 giây.
+        val nextDay = wallMillis(2027, 1, 1, 5, 1)
+        val afterResetAdjust = store.adjustRemainingSeconds(600, nowWallMillis = nextDay)
+        assertEquals(600, afterResetAdjust.appliedSeconds)
+        assertEquals(600, afterResetAdjust.state.remainingSeconds)
+        assertEquals(0, afterResetAdjust.state.earnedTodaySeconds)
+        assertEquals(0, afterResetAdjust.state.usedTodaySeconds)
+        assertEquals("2027-01-01", afterResetAdjust.state.lastResetDate)
     }
 }

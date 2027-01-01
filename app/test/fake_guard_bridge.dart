@@ -20,10 +20,12 @@ class FakeGuardBridge implements GuardBridge {
   final openedPermissions = <GuardPermissionType>[];
   final debugRemainingCalls = <int>[];
   final rewardCalls = <int>[];
+  final adjustCalls = <int>[];
   final forceLockCalls = <bool>[];
   int startServiceCalls = 0;
   Object? nextRewardError;
   Object? nextGetStateError;
+  Future<void>? rewardDelayGate;
 
   final _stateController = StreamController<GuardState>.broadcast(sync: true);
   final _navController = StreamController<String>.broadcast(sync: true);
@@ -68,6 +70,11 @@ class FakeGuardBridge implements GuardBridge {
 
   @override
   Future<GuardState> addRewardSeconds(int seconds) async {
+    final gate = rewardDelayGate;
+    if (gate != null) {
+      rewardDelayGate = null;
+      await gate;
+    }
     final err = nextRewardError;
     if (err != null) {
       nextRewardError = null;
@@ -83,6 +90,26 @@ class FakeGuardBridge implements GuardBridge {
     );
     emitState(next);
     return next;
+  }
+
+  @override
+  Future<GuardAdjustmentResult> adjustRemainingSeconds(int delta) async {
+    if (delta == 0 || delta < -3600 || delta > 3600) {
+      throw ArgumentError.value(delta, 'delta');
+    }
+    adjustCalls.add(delta);
+    final oldRemaining = _state.remainingSeconds;
+    final newRemaining = (oldRemaining + delta).clamp(0, 86400);
+    final applied = newRemaining - oldRemaining;
+    final next = GuardState(
+      remainingSeconds: newRemaining,
+      earnedTodaySeconds: _state.earnedTodaySeconds,
+      usedTodaySeconds: _state.usedTodaySeconds,
+      isForceLocked: _state.isForceLocked,
+      lastResetDate: _state.lastResetDate,
+    );
+    emitState(next);
+    return GuardAdjustmentResult(state: next, appliedSeconds: applied);
   }
 
   @override

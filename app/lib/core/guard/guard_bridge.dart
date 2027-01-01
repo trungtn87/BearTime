@@ -15,6 +15,8 @@ abstract interface class GuardBridge {
 
   Future<GuardState> addRewardSeconds(int seconds);
 
+  Future<GuardAdjustmentResult> adjustRemainingSeconds(int delta);
+
   Future<GuardState> setForceLocked(bool locked);
 
   Future<GuardState> setDebugRemainingSeconds(int seconds);
@@ -36,6 +38,8 @@ class ChannelGuardBridge implements GuardBridge {
   static const controlChannelName = 'vn.kidguard/control';
   static const stateChannelName = 'vn.kidguard/state';
   static const maxSecondsPerCall = 86400;
+  static const minAdjustDeltaSeconds = -3600;
+  static const maxAdjustDeltaSeconds = 3600;
 
   static const _control = MethodChannel(controlChannelName);
   static const _state = EventChannel(stateChannelName);
@@ -133,6 +137,24 @@ class ChannelGuardBridge implements GuardBridge {
       {'seconds': seconds},
     );
     return GuardState.fromMap(result!);
+  }
+
+  @override
+  Future<GuardAdjustmentResult> adjustRemainingSeconds(int delta) async {
+    if (delta == 0 ||
+        delta < minAdjustDeltaSeconds ||
+        delta > maxAdjustDeltaSeconds) {
+      throw ArgumentError.value(
+        delta,
+        'delta',
+        'Must be non-zero and between $minAdjustDeltaSeconds and $maxAdjustDeltaSeconds',
+      );
+    }
+    final result = await _control.invokeMapMethod<Object?, Object?>(
+      'adjustRemainingSeconds',
+      {'delta': delta},
+    );
+    return GuardAdjustmentResult.fromMap(result!);
   }
 
   @override

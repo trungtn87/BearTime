@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -15,10 +16,27 @@ import '../policy/reward_policy.dart';
 import 'quiz_models.dart';
 import 'sm2.dart';
 
+/// Lỗi cấu hình bật/tắt Unit khi một lớp chỉ còn 1–5 từ đang bật.
+class UnitToggleValidationException implements Exception {
+  const UnitToggleValidationException({
+    required this.grade,
+    required this.enabledItemCount,
+    required this.message,
+  });
+
+  final int grade;
+  final int enabledItemCount;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Ảnh chụp trạng thái để hiển thị màn hình chọn lớp và chọn bài.
 class LessonCatalogSnapshot {
   const LessonCatalogSnapshot({
     required this.hasLessons,
+    this.hasAnyUnitsInDb = false,
     required this.selectedGrade,
     required this.availableGrades,
     required this.lessonsByGrade,
@@ -29,6 +47,7 @@ class LessonCatalogSnapshot {
   });
 
   final bool hasLessons;
+  final bool hasAnyUnitsInDb;
   final int selectedGrade;
   final List<int> availableGrades;
   final Map<int, List<StudyLesson>> lessonsByGrade;
@@ -74,6 +93,7 @@ class LearningRepository {
   }) : _now = now ?? DateTime.now;
 
   static const _configSelectedGrade = 'selected_grade';
+  static const configDisabledUnitIds = 'disabled_unit_ids';
 
   final BearTimeDatabase _database;
   final LessonPackageImporter _importer;
@@ -85,6 +105,9 @@ class LearningRepository {
   bool _initialized = false;
   List<LearningUnit> _units = const [];
   List<LearningItem> _allItems = const [];
+  Set<String> _disabledUnitIds = const {};
+  List<LearningItem> _enabledItems = const [];
+  Map<String, LearningItem> _enabledItemById = const {};
   Map<int, List<StudyLesson>> _lessonsByGrade = const {};
 
   bool get isInitialized => _initialized;
@@ -188,10 +211,116 @@ class LearningRepository {
 
     _units = List.unmodifiable(units);
     _allItems = List.unmodifiable(allItems);
-    _lessonsByGrade = LessonPlanner.buildLessonsByGrade(_units);
+    _disabledUnitIds = await _readDisabledUnitIdsFromDb();
+
+    final enabledUnits = [
+      for (final unit in _units)
+        if (!_disabledUnitIds.contains(unit.id)) unit,
+    ];
+    final enabledItems = [for (final unit in enabledUnits) ...unit.items];
+    _enabledItems = List.unmodifiable(enabledItems);
+    _enabledItemById = Map.unmodifiable({
+      for (final item in enabledItems) item.id: item,
+    });
+    _lessonsByGrade = LessonPlanner.buildLessonsByGrade(enabledUnits);
   }
 
+  Future<Set<String>> _readDisabledUnitIdsFromDb() async {
+    final raw = await _database.getConfig(configDisabledUnitIds);
+    if (raw == null || raw.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List<Object?>) {
+        return Set.unmodifiable({
+          for (final entry in decoded)
+            if (entry is String && entry.isNotEmpty) entry,
+        });
+      }
+    } catch (_) {
+      // Bỏ qua JSON lỗi để mặc định bật hết các Unit.
+    }
+    return const {};
+  }
+
+  /// Nạp lại danh mục Unit, cấu hình bật/tắt và danh sách bài học từ SQLite.
+  Future<void> reloadCatalog() async {
+    await _reloadCatalogFromDb();
+    _initialized = true;
+  }
+
+  Directory get lessonsStorageRoot => _importer.storageRoot;
+
+  Future<ManualImportPreview> previewManualZipFile(
+    String filePath, {
+    bool runInIsolate = true,
+  }) async {
+    await _ensureInitialized();
+    return _importer.previewManualZipFile(filePath, runInIsolate: runInIsolate);
+  }
+
+  Future<ManualImportResult> commitManualImport(
+    ManualImportPreview preview, {
+    void Function(double progress, String status)? onProgress,
+    bool runInIsolate = true,
+  }) async {
+    await _ensureInitialized();
+    final result = await _importer.commitManualImport(
+      preview,
+      onProgress: onProgress,
+      runInIsolate: runInIsolate,
+    );
+    await _reloadCatalogFromDb();
+    return result;
+  }
+
+  List<LearningUnit> get allUnits => _units;
+
   List<LearningItem> get allItems => _allItems;
+
+  Set<String> get disabledUnitIds => _disabledUnitIds;
+
+  Future<Set<String>> getDisabledUnitIds() async {
+    await _ensureInitialized();
+    return _disabledUnitIds;
+  }
+
+  /// Kiểm tra luật >= 6 từ mỗi lớp đang bật (0 từ = tắt cả lớp là hợp lệ),
+  /// lưu `disabled_unit_ids` vào `app_config` và nạp lại danh mục ngay.
+  Future<void> setDisabledUnitIds(Set<String> disabledIds) async {
+    await _ensureInitialized();
+    final unitsByGrade = <int, List<LearningUnit>>{};
+    for (final unit in _units) {
+      unitsByGrade.putIfAbsent(unit.grade, () => <LearningUnit>[]).add(unit);
+    }
+
+    final grades = unitsByGrade.keys.toList()..sort();
+    for (final grade in grades) {
+      var enabledWordCount = 0;
+      for (final unit in unitsByGrade[grade]!) {
+        if (!disabledIds.contains(unit.id)) {
+          enabledWordCount += unit.items.length;
+        }
+      }
+      if (enabledWordCount > 0 &&
+          enabledWordCount < LessonPlanner.minLessonSize) {
+        throw UnitToggleValidationException(
+          grade: grade,
+          enabledItemCount: enabledWordCount,
+          message:
+              'Lớp $grade: Cần ít nhất ${LessonPlanner.minLessonSize} từ '
+              '(hiện chỉ còn $enabledWordCount từ đang bật).',
+        );
+      }
+    }
+
+    final sorted = disabledIds.toList()..sort();
+    await _database.setConfig(
+      configDisabledUnitIds,
+      jsonEncode(sorted),
+      updatedAtMs: _now().millisecondsSinceEpoch,
+    );
+    await _reloadCatalogFromDb();
+  }
 
   Future<int> getSelectedGrade() async {
     await _ensureInitialized();
@@ -232,7 +361,8 @@ class LearningRepository {
     final dueCount = await getDueReviewCount(grade: selectedGrade);
 
     return LessonCatalogSnapshot(
-      hasLessons: available.isNotEmpty && _allItems.isNotEmpty,
+      hasLessons: available.isNotEmpty && _enabledItems.isNotEmpty,
+      hasAnyUnitsInDb: _units.isNotEmpty && _allItems.isNotEmpty,
       selectedGrade: selectedGrade,
       availableGrades: available,
       lessonsByGrade: _lessonsByGrade,
@@ -283,7 +413,7 @@ class LearningRepository {
     };
   }
 
-  /// Danh sách từ đang nằm trong Sổ câu sai, ưu tiên từ sai nhiều / đến hạn sớm nhất.
+  /// Danh sách từ đang nằm trong Sổ câu sai (chỉ gồm từ thuộc Unit đang bật).
   Future<List<LearningItem>> getWrongBookItems({int? grade}) async {
     await _ensureInitialized();
     final rows = await _database.db.rawQuery('''
@@ -293,10 +423,10 @@ class LearningRepository {
       WHERE rs.in_wrong_book = 1 ${grade != null ? 'AND li.grade = ?' : ''}
       ORDER BY rs.total_wrong_count DESC, rs.due_at_ms ASC, li.id ASC
       ''', grade != null ? [grade] : const []);
-    final byId = {for (final item in _allItems) item.id: item};
     return [
       for (final row in rows)
-        if (byId[row['id']! as String] != null) byId[row['id']! as String]!,
+        if (_enabledItemById[row['id']! as String] != null)
+          _enabledItemById[row['id']! as String]!,
     ];
   }
 
@@ -304,17 +434,23 @@ class LearningRepository {
     await _ensureInitialized();
     final nowMs = _now().millisecondsSinceEpoch;
     final rows = await _database.db.rawQuery('''
-      SELECT COUNT(*) AS cnt
+      SELECT li.id
       FROM ${BearTimeDatabase.tableReviewState} rs
       INNER JOIN ${BearTimeDatabase.tableLearningItems} li ON li.id = rs.item_id
       WHERE rs.last_reviewed_at_ms IS NOT NULL
         AND rs.due_at_ms <= ?
         ${grade != null ? 'AND li.grade = ?' : ''}
       ''', grade != null ? [nowMs, grade] : [nowMs]);
-    return ((rows.first['cnt'] as num?) ?? 0).toInt();
+    var count = 0;
+    for (final row in rows) {
+      if (_enabledItemById.containsKey(row['id']! as String)) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
-  /// Tạo một bài "Ôn sổ câu sai" gồm 6–8 từ cho lớp [grade] (bổ sung thêm từ đến hạn/cùng lớp nếu ít hơn 6).
+  /// Tạo một bài "Ôn sổ câu sai" gồm 6–8 từ cho lớp [grade] (chỉ từ thuộc Unit đang bật).
   Future<StudyLesson?> buildWrongBookLesson(int grade) async {
     await _ensureInitialized();
     final wrongItems = await getWrongBookItems(grade: grade);
@@ -331,7 +467,7 @@ class LearningRepository {
     }
 
     if (chosen.length < LessonPlanner.minLessonSize) {
-      final gradeItems = _allItems.where((i) => i.grade == grade).toList();
+      final gradeItems = _enabledItems.where((i) => i.grade == grade).toList();
       final reviews = await getReviewRecordsByItemIds(
         gradeItems.map((i) => i.id),
       );
@@ -350,6 +486,10 @@ class LearningRepository {
           chosen.add(item);
         }
       }
+    }
+
+    if (chosen.length < LessonPlanner.minLessonSize) {
+      return null;
     }
 
     return StudyLesson(
@@ -791,6 +931,32 @@ class LearningRepository {
       [lessonId, guardDay, excludeSessionId],
     );
     return ((rows.first['cnt'] as num?) ?? 0).toInt();
+  }
+
+  /// Ghi sổ cái `wallet_ledger` cho thao tác cộng/trừ phút của phụ huynh.
+  Future<void> recordParentAdjustment({
+    required int appliedSeconds,
+    String guardDay = '',
+    Random? random,
+  }) async {
+    final now = _now();
+    final nowMs = now.millisecondsSinceEpoch;
+    final rng = random ?? Random();
+    final suffix = rng.nextInt(0x1000000).toRadixString(16).padLeft(6, '0');
+    final sessionId = 'parent_${nowMs}_$suffix';
+    final effectiveDay = guardDay.isNotEmpty
+        ? guardDay
+        : RewardPolicy.guardDayFor(now);
+
+    await _database.db.insert(BearTimeDatabase.tableWalletLedger, {
+      'session_id': sessionId,
+      'lesson_id': 'parent_adjust',
+      'guard_day': effectiveDay,
+      'seconds': appliedSeconds,
+      'status': 'parent',
+      'created_at_ms': nowMs,
+      'note': appliedSeconds >= 0 ? 'parent_add' : 'parent_subtract',
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
   }
 
   Future<void> close() => _database.close();

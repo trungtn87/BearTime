@@ -84,18 +84,21 @@ app/
 ├── lib/
 │   ├── main.dart, app.dart          khởi động, giao diện chung, điều hướng
 │   ├── core/audio/                  phát mp3 cục bộ (`just_audio`) + dự phòng TTS offline
-│   ├── core/guard/                  cổng nói chuyện với Kotlin
-│   ├── core/content/                Unit, giải nén zip idempotent và chia bài 6–8 từ ổn định
+│   ├── core/guard/                  cổng nói chuyện với Kotlin (`vn.kidguard/control`, `vn.kidguard/state`)
+│   ├── core/parent/                 cổng khu vực phụ huynh (`vn.kidguard/parent`)
+│   ├── core/content/                Unit, kiểm tra/tải/giải nén zip và chia bài 6–8 từ ổn định
 │   ├── core/database/               SQLite 6 bảng (`units`, `learning_items`, `study_sessions`, `wallet_ledger`, `review_state`, `app_config`)
 │   ├── core/learning/               SM-2, sổ câu sai, sinh 3 dạng câu hỏi và đối soát thưởng
 │   ├── core/policy/                 ngưỡng thưởng ≥ 80%, 1,2 giây, lặp bài 100%/30%/0%, trần 3600s, mốc 05:00
 │   └── features/
-│       ├── home/                    đồng hồ phút của bé và nút Học ngay
+│       ├── home/                    đồng hồ phút của bé, nhắc chưa đặt PIN và nút Học ngay
 │       ├── onboarding/              (Phase 2) cấp quyền
 │       ├── quiz/                    (Phase 3) chọn lớp/bài, 3 dạng bài, sổ câu sai và tổng kết thưởng
-│       └── parent/                  (Phase 4) khu vực phụ huynh
+│       └── parent/                  (Phase 4) PIN, bảng điều khiển nhanh, bật/tắt Unit, nhập `.zip`, Telegram
 └── android/app/src/main/kotlin/com/trungtn87/beartime/
     ├── audio/OfflineTtsHandler.kt   dự phòng đọc tiếng Anh offline qua `android.speech.tts.TextToSpeech`
+    ├── parent/                      PIN (`ParentPinStore`, `PinLockoutPolicy`), miễn trừ chọn file tạm (`TemporaryFilePickExemption`), `ParentMethodHandler`
+    ├── telegram/                    hàng đợi bền, định dạng tiếng Việt, `HttpURLConnection` và WorkManager gửi báo cáo Telegram
     └── guard/
         ├── GuardClockPolicy.kt      luật reset 05:00, chống vặn giờ, trừ giờ giữ phần lẻ ms
         ├── ExemptPackagesPolicy.kt  quy tắc miễn trừ & nhận diện màn hình khóa Family Link
@@ -116,11 +119,12 @@ Quyền hệ thống, service kiểu `specialUse` và receiver khởi động m�
 
 ### Kênh Flutter và Kotlin
 
-| Kênh | Trạng thái Phase 2 |
+| Kênh | Trạng thái hiện tại (Phase 2–4) |
 |---|---|
 | `vn.kidguard/state` | Phát trạng thái ví ngay khi nghe và mỗi khi ví hoặc trạng thái khóa thay đổi |
-| `vn.kidguard/control` | `addRewardSeconds`, `setForceLocked`, `setDebugRemainingSeconds` (chỉ bản debug), `getPermissionsStatus`, `openPermissionSettings`, `startGuardService`, `getState` và chiều Kotlin→Flutter `openRoute` |
+| `vn.kidguard/control` | `addRewardSeconds`, `adjustRemainingSeconds`, `setForceLocked`, `setDebugRemainingSeconds` (chỉ bản debug), `getPermissionsStatus`, `openPermissionSettings`, `startGuardService`, `getState` và chiều Kotlin→Flutter `openRoute` |
 | `vn.kidguard/tts` | (Phase 3) `speak`, `stop` dự phòng đọc tiếng Anh offline qua `android.speech.tts.TextToSpeech` khi thiếu mp3 hoặc lỗi `just_audio` |
+| `vn.kidguard/parent` | (Phase 4) `getPinStatus`, `setPin`, `verifyPin`, `changePin`, `lockParentSession`, `beginFilePick`, `endFilePick`, `isFilePickActive`, `pickZipFile`, `getTelegramConfig`, `saveTelegramConfig`, `clearTelegramConfig`, `findTelegramChatIds`, `sendTelegramTest`, `recordSession` |
 
 Flutter không tự tính số phút; nó chỉ hiển thị số Kotlin gửi lên.
 

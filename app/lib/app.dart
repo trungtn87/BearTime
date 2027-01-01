@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/audio/lesson_audio_player.dart';
 import 'core/guard/guard_bridge.dart';
 import 'core/learning/learning_repository.dart';
+import 'core/parent/parent_bridge.dart';
 import 'features/home/kid_home_screen.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/parent/parent_screen.dart';
@@ -61,6 +62,7 @@ class BearTimeApp extends StatefulWidget {
   const BearTimeApp({
     super.key,
     required this.guard,
+    this.parent,
     this.learningRepository,
     this.repositoryLoader,
     this.audioPlayer,
@@ -69,6 +71,7 @@ class BearTimeApp extends StatefulWidget {
   });
 
   final GuardBridge guard;
+  final ParentBridge? parent;
   final LearningRepository? learningRepository;
   final Future<LearningRepository> Function()? repositoryLoader;
   final LessonAudioPlayer? audioPlayer;
@@ -82,6 +85,8 @@ class BearTimeApp extends StatefulWidget {
 class _BearTimeAppState extends State<BearTimeApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _routeObserver = _QuizFlowObserver();
+  late final ParentBridge _parentBridge =
+      widget.parent ?? ChannelParentBridge();
   StreamSubscription<String>? _navSubscription;
 
   LearningRepository? _sharedRepository;
@@ -172,17 +177,26 @@ class _BearTimeAppState extends State<BearTimeApp> {
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF8D5A2B)),
       ),
       routes: {
-        Routes.home: (_) => KidHomeScreen(guard: widget.guard),
+        Routes.home: (_) =>
+            KidHomeScreen(guard: widget.guard, parent: _parentBridge),
         Routes.onboarding: (_) => OnboardingScreen(guard: widget.guard),
         Routes.quiz: (_) => QuizScreen(
           guard: widget.guard,
+          parent: _parentBridge,
           repository: widget.learningRepository ?? _sharedRepository,
           repositoryLoader: _getOrCreateRepository,
           audioPlayer: widget.audioPlayer,
           now: widget.now,
           random: widget.random,
         ),
-        Routes.parent: (_) => const ParentScreen(),
+        Routes.parent: (_) => ParentScreen(
+          guard: widget.guard,
+          parent: _parentBridge,
+          repository: widget.learningRepository ?? _sharedRepository,
+          repositoryLoader: _getOrCreateRepository,
+          now: widget.now,
+          random: widget.random,
+        ),
       },
     );
   }

@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.UserManager
+import com.trungtn87.beartime.telegram.TelegramStore
+import com.trungtn87.beartime.telegram.TelegramWorkScheduler
 
 /**
  * Tự bật lại `TimeGuardService` và đặt lại mốc đếm giờ sau khi khởi động lại máy hoặc cập nhật app.
@@ -31,6 +33,18 @@ class BootAndScreenReceiver : BroadcastReceiver() {
             GuardPermissionsHelper.hasOverlayPermission(context)
         ) {
             TimeGuardService.start(context, resetBaseline = true)
+        }
+
+        // Đặt lại lịch tóm tắt cuối ngày 21:00 và tiếp tục hàng đợi Telegram nếu có tin chờ.
+        try {
+            TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(context)
+            val tgStore = TelegramStore.getInstance(context)
+            val cfg = tgStore.getConfig()
+            if (cfg.isConfigured && cfg.pausedError == null && tgStore.getQueueSnapshot().isNotEmpty()) {
+                TelegramWorkScheduler.enqueueQueueDrain(context)
+            }
+        } catch (_: RuntimeException) {
+            // Không để lỗi lịch Telegram ảnh hưởng khởi động dịch vụ đếm giờ.
         }
     }
 }

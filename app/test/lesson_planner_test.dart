@@ -91,4 +91,64 @@ void main() {
       expect(firstRun.map((l) => l.id).toSet().length, firstRun.length);
     },
   );
+
+  test('lớp có dưới 6 từ trả về rỗng và bị ẩn khỏi buildLessonsByGrade', () {
+    for (var count = 1; count <= 5; count++) {
+      final lessons = LessonPlanner.buildLessonsForGrade([
+        _unit('gs1_u01', 1, 1, count),
+      ]);
+      expect(lessons, isEmpty, reason: 'count=$count phải trả rỗng');
+    }
+
+    final byGrade = LessonPlanner.buildLessonsByGrade([
+      _unit('gs1_u01', 1, 1, 5),
+      _unit('gs2_u01', 2, 1, 6),
+    ]);
+    expect(byGrade.keys.toList(), [2]);
+    expect(byGrade[2]!.single.itemCount, 6);
+  });
+
+  test('tổng 9, 10, 11 và 17 từ: bài cuối mượn từ bài trước để mọi bài đều có 6–8 từ khác nhau', () {
+    for (final total in [9, 10, 11, 17]) {
+      final unit = _unit('gs3_u01', 3, 1, total);
+      final lessons = LessonPlanner.buildLessonsForGrade([unit]);
+      expect(lessons, isNotEmpty, reason: 'total=$total');
+
+      final coveredIds = <String>{};
+      for (final lesson in lessons) {
+        expect(
+          lesson.itemCount,
+          inInclusiveRange(6, 8),
+          reason: 'total=$total, lesson=${lesson.id}',
+        );
+        final uniqueIds = lesson.items.map((i) => i.id).toSet();
+        expect(
+          uniqueIds.length,
+          lesson.itemCount,
+          reason: 'mọi từ trong một bài phải khác nhau (total=$total)',
+        );
+        coveredIds.addAll(uniqueIds);
+      }
+
+      expect(
+        coveredIds,
+        unit.items.map((i) => i.id).toSet(),
+        reason: 'mọi từ của lớp phải xuất hiện ít nhất một lần (total=$total)',
+      );
+      expect(
+        lessons.map((l) => l.id).toSet().length,
+        lessons.length,
+        reason: 'id bài phải không trùng nhau (total=$total)',
+      );
+    }
+  });
+
+  test('giữ nguyên id bài đối với các trường hợp đã chia gọn vào 6–8 từ', () {
+    final unit15 = _unit('gs1_u01', 1, 1, 15);
+    final lessons15 = LessonPlanner.buildLessonsForGrade([unit15]);
+    expect(lessons15.map((l) => l.id).toList(), [
+      'g1_gs1_u01_01_gs1_u01_08',
+      'g1_gs1_u01_09_gs1_u01_15',
+    ]);
+  });
 }

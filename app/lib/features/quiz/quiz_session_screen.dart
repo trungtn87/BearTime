@@ -8,6 +8,7 @@ import '../../core/content/lesson_planner.dart';
 import '../../core/guard/guard_bridge.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/learning/quiz_models.dart';
+import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
 
 /// Màn hình làm bài học 6–8 câu trộn 3 dạng (Nghe và chọn, Ghép chữ, Điền từ vào câu)
@@ -20,6 +21,7 @@ class QuizSessionScreen extends StatefulWidget {
     required this.sessionId,
     required this.repository,
     required this.guard,
+    this.parent,
     required this.audioPlayer,
     this._now,
   });
@@ -29,6 +31,7 @@ class QuizSessionScreen extends StatefulWidget {
   final String sessionId;
   final LearningRepository repository;
   final GuardBridge guard;
+  final ParentBridge? parent;
   final LessonAudioPlayer audioPlayer;
   final DateTime Function()? _now;
 
@@ -202,14 +205,40 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       _settlementError = null;
     });
 
+    // Chụp sẵn dữ liệu cần báo cáo Telegram trước khi await để không đọc `widget` sau `dispose`.
+    final parent = widget.parent;
+    final lessonTitle = widget.lesson.title;
+    final itemTextById = {
+      for (final q in widget.questions) q.item.id: q.item.enText,
+    };
+    final attemptsSnapshot = List<QuestionAttempt>.unmodifiable(_attempts);
+    final nowFn = widget._currentTime;
+
     try {
       final result = await widget.repository.settleCompletedSession(
         sessionId: widget.sessionId,
         lesson: widget.lesson,
-        attempts: List.unmodifiable(_attempts),
+        attempts: attemptsSnapshot,
         startedAt: _startedAt,
         guard: widget.guard,
       );
+
+      // Gửi báo cáo Telegram TRƯỚC khi kiểm tra `mounted` để rời màn hình sớm không bị mất báo cáo.
+      // Lỗi ví còn thử lại được thì chưa gửi; lỗi kênh Telegram bị nuốt hoàn toàn.
+      final isRetryableWalletError =
+          result.walletError && result.canRetryCredit;
+      if (!isRetryableWalletError && parent != null) {
+        unawaited(
+          _sendTelegramSessionReport(
+            parent: parent,
+            result: result,
+            lessonTitle: lessonTitle,
+            itemTextById: itemTextById,
+            attempts: attemptsSnapshot,
+            now: nowFn(),
+          ),
+        );
+      }
 
       if (!mounted) return;
       setState(() {
@@ -222,6 +251,46 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         _settling = false;
         _settlementError = 'Không lưu được kết quả học tập: $error';
       });
+    }
+  }
+
+  static Future<void> _sendTelegramSessionReport({
+    required ParentBridge parent,
+    required SessionSettlementResult result,
+    required String lessonTitle,
+    required Map<String, String> itemTextById,
+    required List<QuestionAttempt> attempts,
+    required DateTime now,
+  }) async {
+    try {
+      final wrongWords = [
+        for (final a in attempts)
+          if (!a.firstTryCorrect) itemTextById[a.itemId] ?? a.itemId,
+      ];
+      final fastGuessCount = attempts.where((a) => a.tooFast).length;
+      final guardState = result.updatedGuardState;
+      final guardDay =
+          (guardState != null && guardState.lastResetDate.isNotEmpty)
+          ? guardState.lastResetDate
+          : RewardPolicy.guardDayFor(now);
+
+      await parent.recordSession(
+        SessionReportPayload(
+          sessionId: result.sessionId,
+          lessonTitle: lessonTitle,
+          guardDay: guardDay,
+          totalQuestions: result.decision.totalQuestions,
+          firstTryCorrect: result.decision.firstTryCorrect,
+          fastGuessCount: fastGuessCount,
+          wrongWords: wrongWords,
+          passed: result.decision.passed,
+          creditedSeconds: result.creditedSeconds,
+          rewardReason: result.decision.reason.name,
+          remainingSeconds: guardState?.remainingSeconds ?? 0,
+        ),
+      );
+    } catch (_) {
+      // Nuốt lỗi kênh Telegram: kết quả học và số phút thưởng không đổi.
     }
   }
 

@@ -90,6 +90,11 @@ abstract final class LessonPlanner {
     ]..sort(_compareUnits);
 
     if (sortedUnits.isEmpty) return const [];
+    final totalItemsInGrade = sortedUnits.fold<int>(
+      0,
+      (sum, u) => sum + u.items.length,
+    );
+    if (totalItemsInGrade < minLessonSize) return const [];
     final grade = sortedUnits.first.grade;
 
     // Gom các Unit liền kề vào từng bucket sao cho mỗi bucket có tổng số từ
@@ -128,13 +133,10 @@ abstract final class LessonPlanner {
     var lessonNumber = 1;
 
     for (final bucket in buckets) {
-      final sizes = partitionSizes(bucket.items.length);
-      var cursor = 0;
+      final slices = _sliceBucketItems(bucket.items);
 
-      for (var partIndex = 0; partIndex < sizes.length; partIndex++) {
-        final size = sizes[partIndex];
-        final slice = bucket.items.sublist(cursor, cursor + size);
-        cursor += size;
+      for (var partIndex = 0; partIndex < slices.length; partIndex++) {
+        final slice = slices[partIndex];
 
         final involvedUnitIds = <String>[];
         final involvedUnits = <LearningUnit>[];
@@ -152,7 +154,7 @@ abstract final class LessonPlanner {
         final title = _buildTitle(
           units: involvedUnits.isNotEmpty ? involvedUnits : bucket.units,
           partIndex: partIndex + 1,
-          totalParts: bucket.units.length == 1 ? sizes.length : 1,
+          totalParts: bucket.units.length == 1 ? slices.length : 1,
         );
         final subtitle = _buildSubtitle(
           units: involvedUnits.isNotEmpty ? involvedUnits : bucket.units,
@@ -177,7 +179,42 @@ abstract final class LessonPlanner {
     return lessons;
   }
 
+  /// Tách danh sách từ trong một bucket thành các bài 6–8 từ khác nhau.
+  ///
+  /// - Với các tổng chia gọn được vào `[6..8]`, giữ nguyên hoàn toàn `partitionSizes`
+  ///   để id bài học không thay đổi.
+  /// - Với các tổng đặc biệt `9, 10, 11, 17`, chia các bài đầy 6 từ và cho bài cuối
+  ///   mượn từ cuối của bài trước để đạt đủ 6 từ khác nhau.
+  static List<List<LearningItem>> _sliceBucketItems(List<LearningItem> items) {
+    final total = items.length;
+    if (total < minLessonSize) return const [];
+
+    if (canPartitionIntoRange(total)) {
+      final sizes = partitionSizes(total);
+      final result = <List<LearningItem>>[];
+      var cursor = 0;
+      for (final size in sizes) {
+        result.add(items.sublist(cursor, cursor + size));
+        cursor += size;
+      }
+      return result;
+    }
+
+    final result = <List<LearningItem>>[];
+    var cursor = 0;
+    while (cursor + minLessonSize <= total) {
+      result.add(items.sublist(cursor, cursor + minLessonSize));
+      cursor += minLessonSize;
+    }
+    if (cursor < total) {
+      result.add(items.sublist(total - minLessonSize, total));
+    }
+    return result;
+  }
+
   /// Chia toàn bộ danh sách Unit nhiều lớp thành `Map<grade, List<StudyLesson>>`.
+  ///
+  /// Ẩn các lớp có ít hơn 6 từ.
   static Map<int, List<StudyLesson>> buildLessonsByGrade(
     List<LearningUnit> allUnits,
   ) {
@@ -186,9 +223,14 @@ abstract final class LessonPlanner {
       grouped.putIfAbsent(unit.grade, () => <LearningUnit>[]).add(unit);
     }
     final grades = grouped.keys.toList()..sort();
-    return {
-      for (final grade in grades) grade: buildLessonsForGrade(grouped[grade]!),
-    };
+    final result = <int, List<StudyLesson>>{};
+    for (final grade in grades) {
+      final lessons = buildLessonsForGrade(grouped[grade]!);
+      if (lessons.isNotEmpty) {
+        result[grade] = lessons;
+      }
+    }
+    return result;
   }
 
   static int _compareUnits(LearningUnit a, LearningUnit b) {

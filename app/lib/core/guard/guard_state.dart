@@ -36,6 +36,23 @@ class GuardState {
   }
 }
 
+/// Kết quả điều chỉnh ví phút của phụ huynh (không làm thay đổi `earnedTodaySeconds`).
+class GuardAdjustmentResult {
+  const GuardAdjustmentResult({
+    required this.state,
+    required this.appliedSeconds,
+  });
+
+  factory GuardAdjustmentResult.fromMap(Map<Object?, Object?> map) =>
+      GuardAdjustmentResult(
+        state: GuardState.fromMap(map),
+        appliedSeconds: ((map['appliedSeconds'] as num?) ?? 0).toInt(),
+      );
+
+  final GuardState state;
+  final int appliedSeconds;
+}
+
 /// Trạng thái 4 quyền hệ thống cần cho lõi đếm giờ và màn hình khóa.
 class GuardPermissions {
   const GuardPermissions({

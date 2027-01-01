@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import android.telecom.TelecomManager
+import com.trungtn87.beartime.parent.TemporaryFilePickExemption
 
 /**
  * Truy vấn động danh sách ứng dụng miễn trừ từ hệ thống Android bằng các API công khai:
@@ -21,14 +22,37 @@ class ExemptPackagesResolver(private val context: Context) {
     fun getExemptPackages(forceRefresh: Boolean = false): Set<String> {
         val now = SystemClock.elapsedRealtime()
         val current = cachedPackages
-        if (!forceRefresh && current != null && now - lastRefreshElapsedMs < CACHE_TTL_MS) {
-            return current
+        val base = if (!forceRefresh && current != null && now - lastRefreshElapsedMs < CACHE_TTL_MS) {
+            current
+        } else {
+            val resolved = resolveFromSystem()
+            cachedPackages = resolved
+            lastRefreshElapsedMs = now
+            resolved
         }
+        val tempFilePickPkg = TemporaryFilePickExemption.shared.activePackage(now)
+        return if (tempFilePickPkg != null) base + tempFilePickPkg else base
+    }
 
-        val resolved = resolveFromSystem()
-        cachedPackages = resolved
-        lastRefreshElapsedMs = now
-        return resolved
+    /**
+     * Tìm đúng gói hệ thống xử lý `ACTION_OPEN_DOCUMENT` để miễn trừ tạm thời tối đa 3 phút
+     * khi phụ huynh chọn file `.zip`. Không miễn trừ vĩnh viễn.
+     */
+    fun resolveDocumentPickerPackage(): String? {
+        val pm = context.packageManager
+        val zipIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "application/zip"
+        }
+        val zipPkg = resolveActivityPackage(pm, zipIntent)
+        if (!zipPkg.isNullOrBlank() && zipPkg != "android") {
+            return zipPkg
+        }
+        val anyIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+        }
+        return resolveActivityPackage(pm, anyIntent)?.takeIf { it.isNotBlank() && it != "android" }
     }
 
     private fun resolveFromSystem(): Set<String> {

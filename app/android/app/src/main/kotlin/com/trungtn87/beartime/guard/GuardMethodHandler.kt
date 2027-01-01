@@ -72,6 +72,17 @@ class GuardMethodHandler(
                     is ValidationResult.Err -> result.error(checked.code, checked.message, null)
                 }
             }
+            "adjustRemainingSeconds" -> {
+                when (val checked = GuardMethodValidator.validateAdjustRemainingSeconds(
+                    call.argument<Any?>("delta"),
+                )) {
+                    is ValidationResult.Ok -> {
+                        val adjusted = store.adjustRemainingSeconds(checked.value)
+                        result.success(adjusted.toMap())
+                    }
+                    is ValidationResult.Err -> result.error(checked.code, checked.message, null)
+                }
+            }
             "setForceLocked" -> {
                 when (val checked = GuardMethodValidator.validateSetForceLocked(
                     call.argument<Any?>("locked"),

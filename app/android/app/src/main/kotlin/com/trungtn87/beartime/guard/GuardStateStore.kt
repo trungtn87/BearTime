@@ -22,6 +22,13 @@ data class GuardState(
     )
 }
 
+data class GuardAdjustResult(
+    val state: GuardState,
+    val appliedSeconds: Int,
+) {
+    fun toMap(): Map<String, Any> = state.toMap() + ("appliedSeconds" to appliedSeconds)
+}
+
 /** Giao diện lưu trữ tối giản để `GuardStateStore` kiểm thử được trên JVM. */
 internal interface GuardStorageBackend {
     fun read(): GuardWalletSnapshot
@@ -31,26 +38,51 @@ internal interface GuardStorageBackend {
 private class SharedPrefsGuardBackend(
     private val prefs: SharedPreferences,
 ) : GuardStorageBackend {
-    override fun read(): GuardWalletSnapshot = GuardWalletSnapshot(
-        state = GuardState(
-            remainingSeconds = prefs.getInt(KEY_REMAINING_SECONDS, 0).coerceAtLeast(0),
-            earnedTodaySeconds = prefs.getInt(KEY_EARNED_TODAY_SECONDS, 0).coerceAtLeast(0),
-            usedTodaySeconds = prefs.getInt(KEY_USED_TODAY_SECONDS, 0).coerceAtLeast(0),
-            isForceLocked = prefs.getBoolean(KEY_IS_FORCE_LOCKED, false),
-            lastResetDate = prefs.getString(KEY_LAST_RESET_DATE, "") ?: "",
-        ),
-        remainderMillis = prefs.getLong(KEY_REMAINDER_MILLIS, 0L).coerceIn(0L, 999L),
-    )
+    override fun read(): GuardWalletSnapshot {
+        val archivedDate = prefs.getString(KEY_ARCHIVED_DAY_DATE, "") ?: ""
+        val archived = if (archivedDate.isNotBlank()) {
+            DailyWalletTotals(
+                guardDay = archivedDate,
+                earnedSeconds = prefs.getInt(KEY_ARCHIVED_DAY_EARNED, 0).coerceAtLeast(0),
+                usedSeconds = prefs.getInt(KEY_ARCHIVED_DAY_USED, 0).coerceAtLeast(0),
+            )
+        } else {
+            null
+        }
+        return GuardWalletSnapshot(
+            state = GuardState(
+                remainingSeconds = prefs.getInt(KEY_REMAINING_SECONDS, 0).coerceAtLeast(0),
+                earnedTodaySeconds = prefs.getInt(KEY_EARNED_TODAY_SECONDS, 0).coerceAtLeast(0),
+                usedTodaySeconds = prefs.getInt(KEY_USED_TODAY_SECONDS, 0).coerceAtLeast(0),
+                isForceLocked = prefs.getBoolean(KEY_IS_FORCE_LOCKED, false),
+                lastResetDate = prefs.getString(KEY_LAST_RESET_DATE, "") ?: "",
+            ),
+            remainderMillis = prefs.getLong(KEY_REMAINDER_MILLIS, 0L).coerceIn(0L, 999L),
+            archivedDay = archived,
+        )
+    }
 
     override fun writeAtomic(snapshot: GuardWalletSnapshot) {
-        prefs.edit()
+        val editor = prefs.edit()
             .putInt(KEY_REMAINING_SECONDS, snapshot.state.remainingSeconds)
             .putInt(KEY_EARNED_TODAY_SECONDS, snapshot.state.earnedTodaySeconds)
             .putInt(KEY_USED_TODAY_SECONDS, snapshot.state.usedTodaySeconds)
             .putBoolean(KEY_IS_FORCE_LOCKED, snapshot.state.isForceLocked)
             .putString(KEY_LAST_RESET_DATE, snapshot.state.lastResetDate)
             .putLong(KEY_REMAINDER_MILLIS, snapshot.remainderMillis)
-            .commit()
+        val archived = snapshot.archivedDay
+        if (archived != null) {
+            editor
+                .putString(KEY_ARCHIVED_DAY_DATE, archived.guardDay)
+                .putInt(KEY_ARCHIVED_DAY_EARNED, archived.earnedSeconds)
+                .putInt(KEY_ARCHIVED_DAY_USED, archived.usedSeconds)
+        } else {
+            editor
+                .remove(KEY_ARCHIVED_DAY_DATE)
+                .remove(KEY_ARCHIVED_DAY_EARNED)
+                .remove(KEY_ARCHIVED_DAY_USED)
+        }
+        editor.commit()
     }
 
     companion object {
@@ -60,6 +92,9 @@ private class SharedPrefsGuardBackend(
         private const val KEY_IS_FORCE_LOCKED = "isForceLocked"
         private const val KEY_LAST_RESET_DATE = "lastResetDate"
         private const val KEY_REMAINDER_MILLIS = "remainderMillis"
+        private const val KEY_ARCHIVED_DAY_DATE = "archivedDayDate"
+        private const val KEY_ARCHIVED_DAY_EARNED = "archivedDayEarnedSeconds"
+        private const val KEY_ARCHIVED_DAY_USED = "archivedDayUsedSeconds"
     }
 }
 
@@ -108,6 +143,38 @@ class GuardStateStore internal constructor(
         return result
     }
 
+    /**
+     * Lấy số giây đã kiếm và đã dùng của một ngày logic [guardDay] (kể cả ngày vừa qua sau reset 05:00).
+     */
+    fun getDailyTotals(
+        guardDay: String,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): DailyWalletTotals {
+        var notifyState: GuardState? = null
+        val totals = synchronized(lock) {
+            val before = readLocked()
+            val afterReset = ensureResetLocked(nowWallMillis)
+            if (afterReset.state != before.state) {
+                notifyState = afterReset.state
+            }
+            when {
+                guardDay == afterReset.state.lastResetDate -> DailyWalletTotals(
+                    guardDay = guardDay,
+                    earnedSeconds = afterReset.state.earnedTodaySeconds,
+                    usedSeconds = afterReset.state.usedTodaySeconds,
+                )
+                guardDay == afterReset.archivedDay?.guardDay -> afterReset.archivedDay
+                else -> DailyWalletTotals(
+                    guardDay = guardDay,
+                    earnedSeconds = 0,
+                    usedSeconds = 0,
+                )
+            }
+        }
+        notifyState?.let(::notifyListeners)
+        return totals
+    }
+
     fun addRewardSeconds(
         seconds: Int,
         nowWallMillis: Long = System.currentTimeMillis(),
@@ -126,6 +193,39 @@ class GuardStateStore internal constructor(
         }
         notifyListeners(updatedState)
         return updatedState
+    }
+
+    fun adjustRemainingSeconds(
+        deltaSeconds: Int,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardAdjustResult {
+        require(deltaSeconds != 0 && deltaSeconds in MIN_ADJUST_DELTA_SECONDS..MAX_ADJUST_DELTA_SECONDS) {
+            "deltaSeconds must be non-zero and between $MIN_ADJUST_DELTA_SECONDS and $MAX_ADJUST_DELTA_SECONDS"
+        }
+        var shouldNotify = false
+        val result = synchronized(lock) {
+            val before = readLocked()
+            val base = ensureResetLocked(nowWallMillis)
+            val oldRemaining = base.state.remainingSeconds
+            val newRemaining = (oldRemaining.toLong() + deltaSeconds.toLong())
+                .coerceIn(0L, MAX_WALLET_SECONDS.toLong())
+                .toInt()
+            val applied = newRemaining - oldRemaining
+            val newRemainder = if (newRemaining <= 0) 0L else base.remainderMillis
+            val updated = base.copy(
+                state = base.state.copy(remainingSeconds = newRemaining),
+                remainderMillis = newRemainder,
+            )
+            if (updated != before) {
+                writeLocked(updated)
+            }
+            shouldNotify = updated.state != before.state
+            GuardAdjustResult(state = updated.state, appliedSeconds = applied)
+        }
+        if (shouldNotify) {
+            notifyListeners(result.state)
+        }
+        return result
     }
 
     fun setForceLocked(
@@ -227,6 +327,9 @@ class GuardStateStore internal constructor(
 
     companion object {
         private const val PREFS_NAME = "guard_state"
+        const val MIN_ADJUST_DELTA_SECONDS = -3_600
+        const val MAX_ADJUST_DELTA_SECONDS = 3_600
+        const val MAX_WALLET_SECONDS = 86_400
 
         @Volatile
         private var instance: GuardStateStore? = null
