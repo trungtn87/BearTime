@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'fake_guard_bridge.dart';
+import 'fake_parent_bridge.dart';
 import 'test_learning_fixtures.dart';
 
 void main() {
@@ -47,6 +48,7 @@ void main() {
     await tester.pumpWidget(
       BearTimeApp(
         guard: guard,
+        parent: FakeParentBridge(initialPin: null),
         learningRepository: emptyEnv.repo,
         audioPlayer: FakeLessonAudioPlayer(),
       ),
@@ -57,7 +59,7 @@ void main() {
     for (final (open, expectedText) in [
       (find.text('Học ngay'), 'Chưa có gói bài học'),
       (find.byTooltip('Cấp quyền'), '4 quyền cần cấp'),
-      (find.byTooltip('Phụ huynh'), 'Phase 4'),
+      (find.byTooltip('Phụ huynh'), 'Tạo mã PIN'),
     ]) {
       await tester.tap(open);
       await tester.pumpAndSettle();
@@ -124,6 +126,7 @@ void main() {
       await tester.pumpWidget(
         BearTimeApp(
           guard: guard,
+          parent: FakeParentBridge(initialPin: '1234'),
           repositoryLoader: loadRepo,
           audioPlayer: audio,
           now: () => clock,

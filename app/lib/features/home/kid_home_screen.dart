@@ -6,15 +6,18 @@ import 'package:material_ui/material_ui.dart';
 import '../../app.dart';
 import '../../core/guard/guard_bridge.dart';
 import '../../core/guard/guard_state.dart';
+import '../../core/parent/parent_bridge.dart';
 
 class KidHomeScreen extends StatefulWidget {
   const KidHomeScreen({
     super.key,
     required this.guard,
+    this.parent,
     this.debugMode = kDebugMode,
   });
 
   final GuardBridge guard;
+  final ParentBridge? parent;
   final bool debugMode;
 
   @override
@@ -25,12 +28,14 @@ class _KidHomeScreenState extends State<KidHomeScreen>
     with WidgetsBindingObserver {
   late final Stream<GuardState> _state = widget.guard.watchState();
   GuardPermissions? _permissions;
+  PinStatus? _pinStatus;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     unawaited(_refreshPermissions());
+    unawaited(_refreshPinStatus());
   }
 
   @override
@@ -43,7 +48,27 @@ class _KidHomeScreenState extends State<KidHomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_refreshPermissions());
+      unawaited(_refreshPinStatus());
     }
+  }
+
+  Future<void> _refreshPinStatus() async {
+    final parent = widget.parent;
+    if (parent == null) return;
+    try {
+      final status = await parent.getPinStatus();
+      if (!mounted) return;
+      setState(() {
+        _pinStatus = status;
+      });
+    } catch (_) {
+      // Bỏ qua nếu kênh phụ huynh chưa sẵn sàng.
+    }
+  }
+
+  Future<void> _openParent() async {
+    await Navigator.pushNamed(context, Routes.parent);
+    await _refreshPinStatus();
   }
 
   Future<void> _refreshPermissions() async {
@@ -95,7 +120,7 @@ class _KidHomeScreenState extends State<KidHomeScreen>
           IconButton(
             tooltip: 'Phụ huynh',
             icon: const Icon(Icons.lock_outline),
-            onPressed: () => Navigator.pushNamed(context, Routes.parent),
+            onPressed: _openParent,
           ),
         ],
       ),
@@ -103,6 +128,36 @@ class _KidHomeScreenState extends State<KidHomeScreen>
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
+            if (_pinStatus != null && !_pinStatus!.isSet)
+              Card(
+                color: colorScheme.secondaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.shield_outlined,
+                        color: colorScheme.onSecondaryContainer,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'Phụ huynh chưa đặt mã PIN',
+                          style: text.bodyMedium?.copyWith(
+                            color: colorScheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: _openParent,
+                        child: const Text('Đặt PIN'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             if (permissions != null && !permissions.allGranted)
               Card(
                 color: colorScheme.errorContainer,
