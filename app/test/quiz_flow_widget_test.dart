@@ -464,6 +464,7 @@ void main() {
 
     expect(guard.rewardCalls, isEmpty);
     expect(find.text('Chọn lớp'), findsOneWidget);
+    expect(find.text('+2 phút mỗi câu đúng'), findsWidgets);
   });
 
   testWidgets('dưới 80% vẫn được cộng phút theo số câu đúng', (tester) async {

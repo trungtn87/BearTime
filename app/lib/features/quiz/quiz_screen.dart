@@ -501,12 +501,12 @@ class _LessonStop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final nextSeconds = policy.rewardSecondsFor(
-      correct: lesson.items.length,
+    final secondsPerCorrect = policy.rewardSecondsFor(
+      correct: 1,
       priorCompletionsToday: priorCompletionsToday,
     );
-    final rewardLabel = nextSeconds > 0
-        ? 'Tới +${RewardPolicy.formatDurationVi(nextSeconds)}'
+    final rewardLabel = secondsPerCorrect > 0
+        ? '+${RewardPolicy.formatDurationVi(secondsPerCorrect)} mỗi câu đúng'
         : '+0 phút (ôn tập)';
     final passed = stars >= 2;
     final offset = _offsetOf(index);
@@ -579,7 +579,7 @@ class _LessonStop extends StatelessWidget {
                               rewardLabel,
                               style: KidType.display(
                                 16,
-                                color: nextSeconds > 0
+                                color: secondsPerCorrect > 0
                                     ? KidColors.leafDeep
                                     : KidColors.inkSoft,
                               ),
