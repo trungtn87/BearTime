@@ -9,6 +9,7 @@ import '../../core/guard/guard_state.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
+import 'unit_management_section.dart';
 
 /// Khu vực phụ huynh được bảo vệ trực tiếp bằng mã PIN.
 ///
@@ -49,6 +50,7 @@ class _ParentScreenState extends State<ParentScreen>
   final _confirmNewPinController = TextEditingController();
 
   LearningRepository? _repository;
+  int _catalogRefreshVersion = 0;
   Future<void> _adjustQueue = Future<void>.value();
   bool _togglingForceLock = false;
   String? _quickControlNotice;
@@ -206,6 +208,7 @@ class _ParentScreenState extends State<ParentScreen>
         _submittingPin = false;
         _unlocked = true;
       });
+      unawaited(_ensureRepositoryLoaded());
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -249,6 +252,7 @@ class _ParentScreenState extends State<ParentScreen>
         if (res.verified) {
           _unlocked = true;
           _pinError = null;
+          unawaited(_ensureRepositoryLoaded());
         } else if (res.status.isLocked) {
           _pinError = 'Sai quá 5 lần. Tạm khóa nhập mã PIN.';
         } else {
@@ -547,6 +551,21 @@ class _ParentScreenState extends State<ParentScreen>
     );
   }
 
+  Future<void> _ensureRepositoryLoaded() async {
+    try {
+      final repo = await _resolveRepository();
+      if (repo != null && !repo.isInitialized) {
+        await repo.initialize();
+      }
+      if (!mounted) return;
+      setState(() {
+        _catalogRefreshVersion += 1;
+      });
+    } catch (_) {
+      // Sẽ hiển thị khi người dùng thao tác hoặc thử lại.
+    }
+  }
+
   Future<LearningRepository?> _resolveRepository() async {
     final cached = _repository ?? widget.repository;
     if (cached != null) {
@@ -805,6 +824,11 @@ class _ParentScreenState extends State<ParentScreen>
       padding: const EdgeInsets.all(16),
       children: [
         _buildQuickControlsCard(context),
+        const SizedBox(height: 16),
+        UnitManagementSection(
+          repository: _repository ?? widget.repository,
+          refreshVersion: _catalogRefreshVersion,
+        ),
         const SizedBox(height: 16),
         Card(
           child: Padding(

@@ -258,7 +258,10 @@ class _QuizScreenState extends State<QuizScreen> {
 
     final catalog = _catalog;
     if (catalog == null || !catalog.hasLessons) {
-      return _buildNoPackagesView(context);
+      return _buildNoPackagesView(
+        context,
+        allUnitsDisabled: catalog?.hasAnyUnitsInDb ?? false,
+      );
     }
 
     final theme = Theme.of(context);
@@ -389,9 +392,19 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  Widget _buildNoPackagesView(BuildContext context) {
+  Widget _buildNoPackagesView(
+    BuildContext context, {
+    required bool allUnitsDisabled,
+  }) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
+    final title = allUnitsDisabled
+        ? 'Phụ huynh chưa bật Unit nào'
+        : 'Chưa có gói bài học';
+    final description = allUnitsDisabled
+        ? 'Hãy nhờ phụ huynh mở khu vực Phụ huynh và bật ít nhất một Unit (tối thiểu 6 từ trong một lớp).'
+        : 'Ứng dụng chưa có gói gs1.zip đến gs5.zip. '
+              'Hãy nhập gói bài học trong khu vực Phụ huynh hoặc chép vào app/assets/lessons/.';
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -399,13 +412,15 @@ class _QuizScreenState extends State<QuizScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
-              Icons.menu_book_outlined,
+              allUnitsDisabled
+                  ? Icons.visibility_off_outlined
+                  : Icons.menu_book_outlined,
               size: 64,
               color: colorScheme.primary,
             ),
             const SizedBox(height: 16),
             Text(
-              'Chưa có gói bài học',
+              title,
               style: theme.textTheme.headlineSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -413,8 +428,7 @@ class _QuizScreenState extends State<QuizScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Ứng dụng chưa có gói gs1.zip đến gs5.zip. '
-              'Hãy chép gói bài học vào app/assets/lessons/ rồi build lại ứng dụng.',
+              description,
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyLarge?.copyWith(
                 color: colorScheme.onSurfaceVariant,
