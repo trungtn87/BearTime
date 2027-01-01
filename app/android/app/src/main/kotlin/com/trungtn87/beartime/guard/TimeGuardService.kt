@@ -21,7 +21,10 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.SystemClock
 import com.trungtn87.beartime.MainActivity
+import com.trungtn87.beartime.telegram.SecurityAlerts
+import com.trungtn87.beartime.telegram.SecurityEvent
 import com.trungtn87.beartime.telegram.TelegramWorkScheduler
+import com.trungtn87.beartime.uninstall.UninstallGuard
 import java.util.Locale
 
 /**
@@ -47,6 +50,7 @@ class TimeGuardService : Service() {
     private var notificationManager: NotificationManager? = null
 
     private var isPolling = false
+    private var hadGuardPermissions = false
     private var lastTickElapsedMs: Long? = null
     private var lastEventQueryWallMs: Long = 0L
     private var lastKnownForegroundApp: ForegroundApp? = null
@@ -63,7 +67,7 @@ class TimeGuardService : Service() {
             if (!isPolling) return
             performTick()
             if (isPolling) {
-                workerHandler.postDelayed(this, POLL_INTERVAL_MS)
+                workerHandler.postDelayed(this, nextPollDelayMs())
             }
         }
     }
@@ -106,6 +110,9 @@ class TimeGuardService : Service() {
 
         registerDynamicScreenReceiver()
         store.addListener(stateListener)
+        UninstallGuard.onGateRequested = {
+            workerHandler.post { if (isPolling) performTick() }
+        }
 
         workerHandler.post {
             if (isScreenInteractive()) {
@@ -133,6 +140,7 @@ class TimeGuardService : Service() {
 
     override fun onDestroy() {
         store.removeListener(stateListener)
+        UninstallGuard.onGateRequested = null
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: IllegalArgumentException) {
@@ -235,6 +243,7 @@ class TimeGuardService : Service() {
             return
         }
 
+        reportPermissionLoss()
         if (!GuardPermissionsHelper.hasUsageStatsPermission(applicationContext)) {
             lastTickElapsedMs = nowElapsedMs
             overlayLockManager.hide()
@@ -243,6 +252,18 @@ class TimeGuardService : Service() {
 
         var state = store.load(nowWallMs)
         val env = buildTickEnvironment(queryUsageEvents = true, nowWallMs = nowWallMs)
+        if (!env.keyguardLocked && !env.inPhoneCall &&
+            UninstallGuard.shouldGate(
+                applicationContext,
+                env.foregroundPackage,
+                env.foregroundClassName,
+            )
+        ) {
+            lastTickElapsedMs = nowElapsedMs
+            overlayLockManager.hide()
+            UninstallGuard.showGate(applicationContext)
+            return
+        }
         val initialDecision = GuardDecisionEngine.evaluate(state, env)
 
         if (initialDecision.shouldDeduct) {
@@ -260,6 +281,30 @@ class TimeGuardService : Service() {
             overlayLockManager.hide()
         }
         updateNotificationIfNeeded(state)
+    }
+
+    private fun nextPollDelayMs(): Long =
+        if (UninstallGuard.needsFastPolling(
+                applicationContext,
+                lastKnownForegroundApp?.packageName,
+            )
+        ) {
+            FAST_POLL_INTERVAL_MS
+        } else {
+            POLL_INTERVAL_MS
+        }
+
+    /** Tắt quyền là cách vòng qua khóa gỡ cài đặt, nên báo phụ huynh khi quyền chuyển từ bật sang tắt. */
+    private fun reportPermissionLoss() {
+        val granted = GuardPermissionsHelper.hasUsageStatsPermission(applicationContext) &&
+            GuardPermissionsHelper.hasOverlayPermission(applicationContext)
+        if (hadGuardPermissions && !granted &&
+            UninstallGuard.isWanted(applicationContext) &&
+            !UninstallGuard.isAllowedNow()
+        ) {
+            SecurityAlerts.report(applicationContext, SecurityEvent.GuardPermissionLost)
+        }
+        hadGuardPermissions = granted
     }
 
     private fun buildTickEnvironment(
@@ -404,6 +449,7 @@ class TimeGuardService : Service() {
         private const val NOTIFICATION_CHANNEL_ID = "beartime_time_guard"
         private const val NOTIFICATION_ID = 1001
         private const val POLL_INTERVAL_MS = 1_500L
+        private const val FAST_POLL_INTERVAL_MS = 400L
 
         fun start(context: Context, resetBaseline: Boolean = false): Boolean {
             val appContext = context.applicationContext

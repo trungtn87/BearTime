@@ -51,6 +51,30 @@
         </service>
 
         <receiver
+            android:name=".uninstall.BearTimeAdminReceiver"
+            android:description="@string/device_admin_description"
+            android:exported="true"
+            android:label="BearTime"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/beartime_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
+        <activity
+            android:name=".uninstall.UninstallGateActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <receiver
             android:name=".guard.BootAndScreenReceiver"
             android:enabled="true"
             android:exported="true">

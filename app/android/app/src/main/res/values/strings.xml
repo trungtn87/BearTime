@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_admin_description">Giữ BearTime không bị gỡ khi chưa có mã PIN của phụ huynh.</string>
+</resources>

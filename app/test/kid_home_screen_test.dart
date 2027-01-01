@@ -77,4 +77,61 @@ void main() {
     expect(find.textContaining('Thiếu'), findsNothing);
     expect(guard.startServiceCalls, 1);
   });
+
+  testWidgets('nút Học ngay luôn hiện đủ và không tràn trên màn hình nhỏ', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1.0;
+    final guard = FakeGuardBridge(
+      initialState: const GuardState(
+        remainingSeconds: 0,
+        earnedTodaySeconds: 1800,
+        usedTodaySeconds: 1800,
+        isForceLocked: false,
+      ),
+      initialPermissions: const GuardPermissions.none(),
+    );
+    addTearDown(guard.dispose);
+    for (final size in const [Size(320, 568), Size(640, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: 1.3,
+            child: child!,
+          ),
+          home: KidHomeScreen(
+            key: ValueKey(size),
+            guard: guard,
+            debugMode: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Học ngay').hitTestable(), findsOneWidget);
+    }
+  });
+
+  testWidgets('kiếm quá 60 phút vẫn hiện đủ tổng, không có mức tối đa', (
+    tester,
+  ) async {
+    final guard = FakeGuardBridge(
+      initialState: const GuardState(
+        remainingSeconds: 5400,
+        earnedTodaySeconds: 5400,
+        usedTodaySeconds: 0,
+        isForceLocked: false,
+      ),
+      initialPermissions: const GuardPermissions.all(),
+    );
+    addTearDown(guard.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: KidHomeScreen(guard: guard, debugMode: false)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đã kiếm 90 phút'), findsOneWidget);
+    expect(find.textContaining('trên 60 phút'), findsNothing);
+  });
 }

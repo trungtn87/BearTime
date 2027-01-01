@@ -226,7 +226,7 @@ void main() {
     },
   );
 
-  test('không cộng trùng theo sessionId, xử lý lỗi ví không ghi sổ cái, lặp bài 100%/30%/0% và trần ngày', () async {
+  test('không cộng trùng theo sessionId, xử lý lỗi ví không ghi sổ cái, lặp bài 100%/30%/0% và không có trần ngày', () async {
     var clock = DateTime(2027, 1, 1, 10, 0);
     final env = await createRepo(
       packagesJson: {'gs1': sampleGrade1UnitsJson()},
@@ -260,6 +260,8 @@ void main() {
           answerDuration: const Duration(seconds: 3),
         ),
     ];
+    final full = perfectAttempts.length * 120;
+    final repeat = (full * 0.3).round();
 
     // 1. Giả lập cộng lỗi Kotlin: không ghi wallet_ledger, báo lỗi để thử lại.
     guard.nextRewardError = StateError('channel disconnected');
@@ -276,7 +278,7 @@ void main() {
     expect(guard.rewardCalls, isEmpty);
     expect(await env.db.db.query(BearTimeDatabase.tableWalletLedger), isEmpty);
 
-    // 2. Thử cộng lại cùng sessionId -> thành công +900s và ghi wallet_ledger.
+    // 2. Thử cộng lại cùng sessionId -> thành công đủ phút và ghi wallet_ledger.
     final retried = await env.repo.settleCompletedSession(
       sessionId: 'sess_1',
       lesson: lesson,
@@ -285,8 +287,8 @@ void main() {
       guard: guard,
     );
     expect(retried.walletError, isFalse);
-    expect(retried.creditedSeconds, 900);
-    expect(guard.rewardCalls, [900]);
+    expect(retried.creditedSeconds, full);
+    expect(guard.rewardCalls, [full]);
 
     // 3. Gọi lại lần nữa cùng sessionId (mở lại màn hình / bấm lại) -> KHÔNG cộng trùng!
     final duplicate = await env.repo.settleCompletedSession(
@@ -297,10 +299,10 @@ void main() {
       guard: guard,
     );
     expect(duplicate.alreadySettled, isTrue);
-    expect(duplicate.creditedSeconds, 900);
-    expect(guard.rewardCalls, [900]);
+    expect(duplicate.creditedSeconds, full);
+    expect(guard.rewardCalls, [full]);
 
-    // 4. Lần đạt thứ 2 cùng bài trong ngày -> 30% = 270s (4,5 phút).
+    // 4. Lần học thứ 2 cùng bài trong ngày -> 30%.
     final pass2 = await env.repo.settleCompletedSession(
       sessionId: 'sess_2',
       lesson: lesson,
@@ -308,10 +310,10 @@ void main() {
       startedAt: clock.subtract(const Duration(minutes: 2)),
       guard: guard,
     );
-    expect(pass2.creditedSeconds, 270);
-    expect(guard.rewardCalls, [900, 270]);
+    expect(pass2.creditedSeconds, repeat);
+    expect(guard.rewardCalls, [full, repeat]);
 
-    // 5. Lần đạt thứ 3 cùng bài trong ngày -> 0s.
+    // 5. Lần học thứ 3 cùng bài trong ngày -> 0s.
     final pass3 = await env.repo.settleCompletedSession(
       sessionId: 'sess_3',
       lesson: lesson,
@@ -320,28 +322,28 @@ void main() {
       guard: guard,
     );
     expect(pass3.creditedSeconds, 0);
-    expect(guard.rewardCalls, [900, 270]);
+    expect(guard.rewardCalls, [full, repeat]);
 
-    // 6. Qua mốc 05:00 sáng hôm sau + gần chạm trần Kotlin (đã kiếm 3000s) -> chỉ cộng phần còn lại 600s.
+    // 6. Qua mốc 05:00 sáng hôm sau + đã kiếm 2 giờ -> vẫn cộng đủ.
     clock = DateTime(2027, 1, 2, 5, 1);
     guard.emitState(
       const GuardState(
         remainingSeconds: 100,
-        earnedTodaySeconds: 3000,
+        earnedTodaySeconds: 7200,
         usedTodaySeconds: 2900,
         isForceLocked: false,
         lastResetDate: '2027-01-02',
       ),
     );
-    final nextDayCapped = await env.repo.settleCompletedSession(
+    final nextDay = await env.repo.settleCompletedSession(
       sessionId: 'sess_4',
       lesson: lesson,
       attempts: perfectAttempts,
       startedAt: clock.subtract(const Duration(minutes: 1)),
       guard: guard,
     );
-    expect(nextDayCapped.creditedSeconds, 600);
-    expect(guard.rewardCalls, [900, 270, 600]);
+    expect(nextDay.creditedSeconds, full);
+    expect(guard.rewardCalls, [full, repeat, full]);
   });
 
   test('ghi ledger pending trước khi cộng: addRewardSeconds xong mà DB lỗi thì không cộng trùng khi gọi lại', () async {
@@ -378,6 +380,7 @@ void main() {
           answerDuration: const Duration(seconds: 3),
         ),
     ];
+    final full = perfectAttempts.length * 120;
 
     // Cài trigger làm hỏng giao dịch cập nhật sau khi Kotlin addRewardSeconds đã thành công.
     await env.db.db.execute('''
@@ -395,7 +398,7 @@ void main() {
       startedAt: clock.subtract(const Duration(minutes: 2)),
       guard: guard,
     );
-    expect(guard.rewardCalls, [900]);
+    expect(guard.rewardCalls, [full]);
     expect(firstResult.walletError, isTrue);
     expect(firstResult.canRetryCredit, isFalse);
 
@@ -417,8 +420,61 @@ void main() {
       startedAt: clock.subtract(const Duration(minutes: 2)),
       guard: guard,
     );
-    expect(guard.rewardCalls, [900]);
+    expect(guard.rewardCalls, [full]);
     expect(retryResult.alreadySettled, isTrue);
     expect(retryResult.canRetryCredit, isFalse);
   });
+
+  test(
+    'lần học điểm thấp vẫn tính là một lần, lần không đúng câu nào thì không',
+    () async {
+      final env = await createRepo(
+        packagesJson: {'gs1': sampleGrade1UnitsJson()},
+        now: () => DateTime(2027, 1, 1, 10, 0),
+      );
+      final guard = FakeGuardBridge(
+        initialState: const GuardState(
+          remainingSeconds: 0,
+          earnedTodaySeconds: 0,
+          usedTodaySeconds: 0,
+          isForceLocked: false,
+          lastResetDate: '2027-01-01',
+        ),
+      );
+      addTearDown(() async {
+        guard.dispose();
+        await env.repo.close();
+        await env.tempDir.delete(recursive: true);
+      });
+      await env.repo.initialize();
+      final lesson =
+          (await env.repo.loadCatalogSnapshot()).currentGradeLessons.single;
+
+      Future<int> study(String id, int correct) async {
+        final result = await env.repo.settleCompletedSession(
+          sessionId: id,
+          lesson: lesson,
+          attempts: [
+            for (final (i, item) in lesson.items.indexed)
+              QuestionAttempt(
+                itemId: item.id,
+                type: QuestionType.listenAndChoose,
+                firstTryCorrect: i < correct,
+                tooFast: false,
+                answerDuration: const Duration(seconds: 3),
+              ),
+          ],
+          startedAt: DateTime(2027, 1, 1, 9, 58),
+          guard: guard,
+        );
+        return result.creditedSeconds;
+      }
+
+      expect(await study('none', 0), 0);
+      expect(await study('low', 2), 240);
+      expect(await study('again', 5), 180);
+      final counts = await env.repo.getTodayCompletionCounts('2027-01-01');
+      expect(counts[lesson.id], 2);
+    },
+  );
 }

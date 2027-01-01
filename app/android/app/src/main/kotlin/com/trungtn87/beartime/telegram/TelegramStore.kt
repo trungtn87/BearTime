@@ -3,6 +3,7 @@ package com.trungtn87.beartime.telegram
 import android.content.Context
 import android.content.SharedPreferences
 import com.trungtn87.beartime.guard.DailyWalletTotals
+import java.time.ZoneId
 
 internal data class PersistedTelegramData(
     val config: TelegramConfig = TelegramConfig(),
@@ -29,6 +30,8 @@ private class SharedPrefsTelegramBackend(
             chatId = prefs.getString(KEY_CHAT_ID, "") ?: "",
             sendAfterSession = prefs.getBoolean(KEY_SEND_AFTER_SESSION, false),
             sendDailySummary = prefs.getBoolean(KEY_SEND_DAILY_SUMMARY, false),
+            alertWrongPin = prefs.getBoolean(KEY_ALERT_WRONG_PIN, true),
+            notifyParentLogin = prefs.getBoolean(KEY_NOTIFY_PARENT_LOGIN, true),
             hasCompletedInitialTest = prefs.getBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, false),
             pausedError = prefs.getString(KEY_PAUSED_ERROR, null)?.takeIf { it.isNotBlank() },
             pausedErrorCode = if (prefs.contains(KEY_PAUSED_ERROR_CODE)) {
@@ -58,6 +61,8 @@ private class SharedPrefsTelegramBackend(
             .putString(KEY_CHAT_ID, data.config.chatId)
             .putBoolean(KEY_SEND_AFTER_SESSION, data.config.sendAfterSession)
             .putBoolean(KEY_SEND_DAILY_SUMMARY, data.config.sendDailySummary)
+            .putBoolean(KEY_ALERT_WRONG_PIN, data.config.alertWrongPin)
+            .putBoolean(KEY_NOTIFY_PARENT_LOGIN, data.config.notifyParentLogin)
             .putBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, data.config.hasCompletedInitialTest)
             .putString(KEY_QUEUE_JSON, encodeQueue(data.queue))
             .putString(KEY_DEDUPE_JSON, SimpleJson.encode(data.knownDedupeKeys))
@@ -167,6 +172,8 @@ private class SharedPrefsTelegramBackend(
         private const val KEY_CHAT_ID = "chat_id"
         private const val KEY_SEND_AFTER_SESSION = "send_after_session"
         private const val KEY_SEND_DAILY_SUMMARY = "send_daily_summary"
+        private const val KEY_ALERT_WRONG_PIN = "alert_wrong_pin"
+        private const val KEY_NOTIFY_PARENT_LOGIN = "notify_parent_login"
         private const val KEY_HAS_COMPLETED_INITIAL_TEST = "has_completed_initial_test"
         private const val KEY_PAUSED_ERROR = "paused_error"
         private const val KEY_PAUSED_ERROR_CODE = "paused_error_code"
@@ -278,6 +285,8 @@ class TelegramStore internal constructor(
             "chatId" to cfg.chatId,
             "sendAfterSession" to cfg.sendAfterSession,
             "sendDailySummary" to cfg.sendDailySummary,
+            "alertWrongPin" to cfg.alertWrongPin,
+            "notifyParentLogin" to cfg.notifyParentLogin,
             "pausedError" to (cfg.pausedError ?: ""),
             "pendingQueueCount" to data.queue.size,
         )
@@ -288,6 +297,8 @@ class TelegramStore internal constructor(
         chatId: String? = null,
         sendAfterSession: Boolean? = null,
         sendDailySummary: Boolean? = null,
+        alertWrongPin: Boolean? = null,
+        notifyParentLogin: Boolean? = null,
         resumePaused: Boolean = true,
     ): TelegramConfig = synchronized(lock) {
         val current = readLocked()
@@ -303,6 +314,8 @@ class TelegramStore internal constructor(
             chatId = nextChatId,
             sendAfterSession = sendAfterSession ?: oldCfg.sendAfterSession,
             sendDailySummary = nextDailyEnabled,
+            alertWrongPin = alertWrongPin ?: oldCfg.alertWrongPin,
+            notifyParentLogin = notifyParentLogin ?: oldCfg.notifyParentLogin,
             pausedError = if (shouldClearPause) null else oldCfg.pausedError,
             pausedErrorCode = if (shouldClearPause) null else oldCfg.pausedErrorCode,
         )
@@ -424,6 +437,26 @@ class TelegramStore internal constructor(
             writeLocked(nextData)
         }
         added
+    }
+
+    /**
+     * Xếp tin cảnh báo bảo mật vào hàng đợi nếu đã cấu hình Telegram và phụ huynh bật loại tin đó.
+     * Trả `true` khi có tin mới cần gửi.
+     */
+    fun recordSecurityEvent(
+        event: SecurityEvent,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Boolean = synchronized(lock) {
+        val config = readLocked().config
+        if (!config.isConfigured || !SecurityAlertPolicy.shouldSend(event, config)) {
+            return@synchronized false
+        }
+        enqueueMessage(
+            dedupeKey = "security_${event.keyPrefix}_$nowMs",
+            text = SecurityAlertFormatter.format(event, nowMs, zoneId),
+            createdAtMs = nowMs,
+        )
     }
 
     fun enqueueMessage(
