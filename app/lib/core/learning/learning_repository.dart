@@ -40,7 +40,7 @@ class LessonCatalogSnapshot {
     required this.selectedGrade,
     required this.availableGrades,
     required this.lessonsByGrade,
-    required this.todayPassCounts,
+    required this.todayCompletionCounts,
     this.bestStars = const {},
     required this.wrongBookCountInGrade,
     required this.dueReviewCountInGrade,
@@ -52,7 +52,7 @@ class LessonCatalogSnapshot {
   final int selectedGrade;
   final List<int> availableGrades;
   final Map<int, List<StudyLesson>> lessonsByGrade;
-  final Map<String, int> todayPassCounts;
+  final Map<String, int> todayCompletionCounts;
 
   /// Số sao cao nhất (1–3) bé từng đạt ở mỗi bài, tính trên mọi ngày.
   final Map<String, int> bestStars;
@@ -360,7 +360,7 @@ class LearningRepository {
         ? guardDayOverride
         : RewardPolicy.guardDayFor(_now());
 
-    final passCounts = await getTodayPassCounts(guardDay);
+    final completionCounts = await getTodayCompletionCounts(guardDay);
     final bestStars = await getBestStars(selectedGrade);
     final wrongItems = await getWrongBookItems(grade: selectedGrade);
     final dueCount = await getDueReviewCount(grade: selectedGrade);
@@ -371,7 +371,7 @@ class LearningRepository {
       selectedGrade: selectedGrade,
       availableGrades: available,
       lessonsByGrade: _lessonsByGrade,
-      todayPassCounts: passCounts,
+      todayCompletionCounts: completionCounts,
       bestStars: bestStars,
       wrongBookCountInGrade: wrongItems.length,
       dueReviewCountInGrade: dueCount,
@@ -399,12 +399,12 @@ class LearningRepository {
     return result;
   }
 
-  Future<Map<String, int>> getTodayPassCounts(String guardDay) async {
+  Future<Map<String, int>> getTodayCompletionCounts(String guardDay) async {
     final rows = await _database.db.rawQuery(
       '''
-      SELECT s.lesson_id, COUNT(*) AS pass_count
+      SELECT s.lesson_id, COUNT(*) AS completion_count
       FROM ${BearTimeDatabase.tableStudySessions} s
-      WHERE s.guard_day = ? AND s.passed = 1
+      WHERE s.guard_day = ? AND s.first_try_correct > 0
         AND (
           s.reward_reason != 'wallet_error'
           OR EXISTS (
@@ -418,7 +418,7 @@ class LearningRepository {
     );
     return {
       for (final row in rows)
-        row['lesson_id']! as String: (row['pass_count']! as num).toInt(),
+        row['lesson_id']! as String: (row['completion_count']! as num).toInt(),
     };
   }
 
@@ -668,7 +668,7 @@ class LearningRepository {
       if (status == 'credited' || status == 'pending') {
         final creditedSeconds = (row['seconds']! as num).toInt();
         final guardDay = row['guard_day']! as String;
-        final priorPasses = await _countPriorPasses(
+        final priorCompletions = await _countPriorCompletions(
           lessonId: lesson.id,
           guardDay: guardDay,
           excludeSessionId: sessionId,
@@ -676,8 +676,7 @@ class LearningRepository {
         final cachedDecision = rewardPolicy.evaluate(
           totalQuestions: totalQuestions,
           firstTryCorrect: firstTryCorrect,
-          priorPassesToday: priorPasses,
-          earnedTodaySeconds: 0,
+          priorCompletionsToday: priorCompletions,
         );
         final isPending = status == 'pending';
         return SessionSettlementResult(
@@ -686,11 +685,7 @@ class LearningRepository {
             passed: cachedDecision.passed,
             totalQuestions: totalQuestions,
             firstTryCorrect: firstTryCorrect,
-            requiredCorrect: cachedDecision.requiredCorrect,
-            priorPassesToday: priorPasses,
-            repeatMultiplier: cachedDecision.repeatMultiplier,
-            secondsBeforeCap: cachedDecision.secondsBeforeCap,
-            remainingDailyCapSeconds: creditedSeconds,
+            secondsPerCorrect: cachedDecision.secondsPerCorrect,
             awardedSeconds: creditedSeconds,
             reason: cachedDecision.reason,
           ),
@@ -705,13 +700,13 @@ class LearningRepository {
       }
     }
 
-    // 2. Lấy trạng thái ví hiện tại từ Kotlin để tính trần 3600s/ngày theo `earnedTodaySeconds`.
+    // 2. Lấy trạng thái ví hiện tại từ Kotlin để biết ngày logic.
     late final GuardState guardState;
     try {
       guardState = await guard.getState();
     } catch (error) {
       final fallbackGuardDay = RewardPolicy.guardDayFor(now);
-      final priorPasses = await _countPriorPasses(
+      final priorCompletions = await _countPriorCompletions(
         lessonId: lesson.id,
         guardDay: fallbackGuardDay,
         excludeSessionId: sessionId,
@@ -719,8 +714,7 @@ class LearningRepository {
       final tentative = rewardPolicy.evaluate(
         totalQuestions: totalQuestions,
         firstTryCorrect: firstTryCorrect,
-        priorPassesToday: priorPasses,
-        earnedTodaySeconds: 0,
+        priorCompletionsToday: priorCompletions,
       );
       await _recordSessionAndReviewsOnce(
         sessionId: sessionId,
@@ -749,7 +743,7 @@ class LearningRepository {
         ? guardState.lastResetDate
         : RewardPolicy.guardDayFor(now);
 
-    final priorPassesToday = await _countPriorPasses(
+    final priorCompletionsToday = await _countPriorCompletions(
       lessonId: lesson.id,
       guardDay: guardDay,
       excludeSessionId: sessionId,
@@ -758,8 +752,7 @@ class LearningRepository {
     final decision = rewardPolicy.evaluate(
       totalQuestions: totalQuestions,
       firstTryCorrect: firstTryCorrect,
-      priorPassesToday: priorPassesToday,
-      earnedTodaySeconds: guardState.earnedTodaySeconds,
+      priorCompletionsToday: priorCompletionsToday,
     );
 
     // 3. Ghi study_sessions và cập nhật SM-2 + Sổ câu sai đúng một lần cho sessionId này.
@@ -935,7 +928,7 @@ class LearningRepository {
     });
   }
 
-  Future<int> _countPriorPasses({
+  Future<int> _countPriorCompletions({
     required String lessonId,
     required String guardDay,
     required String excludeSessionId,
@@ -944,7 +937,7 @@ class LearningRepository {
       '''
       SELECT COUNT(*) AS cnt
       FROM ${BearTimeDatabase.tableStudySessions} s
-      WHERE s.lesson_id = ? AND s.guard_day = ? AND s.passed = 1
+      WHERE s.lesson_id = ? AND s.guard_day = ? AND s.first_try_correct > 0
         AND s.id != ?
         AND (
           s.reward_reason != 'wallet_error'

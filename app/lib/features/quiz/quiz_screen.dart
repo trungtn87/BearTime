@@ -227,7 +227,7 @@ class _QuizScreenState extends State<QuizScreen> {
                         size: 30,
                         level:
                             (state?.remainingSeconds ?? 0) /
-                            RewardPolicy.defaultDailyCapSeconds,
+                            honeyJarFullSeconds,
                       ),
                       const SizedBox(width: 8),
                       Text(
@@ -357,8 +357,8 @@ class _QuizScreenState extends State<QuizScreen> {
                     count: lessons.length,
                     stars: catalog.bestStars[lessons[i].id] ?? 0,
                     isNext: i == nextIndex,
-                    priorPassesToday:
-                        catalog.todayPassCounts[lessons[i].id] ?? 0,
+                    priorCompletionsToday:
+                        catalog.todayCompletionCounts[lessons[i].id] ?? 0,
                     policy: policy,
                     onTap: () => _startLesson(lessons[i]),
                   ),
@@ -481,7 +481,7 @@ class _LessonStop extends StatelessWidget {
     required this.count,
     required this.stars,
     required this.isNext,
-    required this.priorPassesToday,
+    required this.priorCompletionsToday,
     required this.policy,
     required this.onTap,
   });
@@ -491,7 +491,7 @@ class _LessonStop extends StatelessWidget {
   final int count;
   final int stars;
   final bool isNext;
-  final int priorPassesToday;
+  final int priorCompletionsToday;
   final RewardPolicy policy;
   final VoidCallback onTap;
 
@@ -501,10 +501,12 @@ class _LessonStop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final multiplier = policy.multiplierForPriorPasses(priorPassesToday);
-    final nextSeconds = (policy.rewardSeconds * multiplier).round();
+    final nextSeconds = policy.rewardSecondsFor(
+      correct: lesson.items.length,
+      priorCompletionsToday: priorCompletionsToday,
+    );
     final rewardLabel = nextSeconds > 0
-        ? '+${RewardPolicy.formatDurationVi(nextSeconds)}'
+        ? 'Tới +${RewardPolicy.formatDurationVi(nextSeconds)}'
         : '+0 phút (ôn tập)';
     final passed = stars >= 2;
     final offset = _offsetOf(index);
@@ -582,9 +584,9 @@ class _LessonStop extends StatelessWidget {
                                     : KidColors.inkSoft,
                               ),
                             ),
-                            if (priorPassesToday > 0)
+                            if (priorCompletionsToday > 0)
                               Text(
-                                'Hôm nay đạt $priorPassesToday lần',
+                                'Hôm nay học $priorCompletionsToday lần',
                                 style: KidType.body(
                                   13,
                                   color: KidColors.inkSoft,

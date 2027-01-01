@@ -113,4 +113,25 @@ void main() {
       expect(find.text('Học ngay').hitTestable(), findsOneWidget);
     }
   });
+
+  testWidgets('kiếm quá 60 phút vẫn hiện đủ tổng, không có mức tối đa', (
+    tester,
+  ) async {
+    final guard = FakeGuardBridge(
+      initialState: const GuardState(
+        remainingSeconds: 5400,
+        earnedTodaySeconds: 5400,
+        usedTodaySeconds: 0,
+        isForceLocked: false,
+      ),
+      initialPermissions: const GuardPermissions.all(),
+    );
+    addTearDown(guard.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: KidHomeScreen(guard: guard, debugMode: false)),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Đã kiếm 90 phút'), findsOneWidget);
+    expect(find.textContaining('trên 60 phút'), findsNothing);
+  });
 }

@@ -123,13 +123,13 @@ void main() {
       );
       expect(parent.recordedSessions, isEmpty);
 
-      // Thử cộng lại thành công -> gọi recordSession (dù kênh Telegram ném lỗi, UI vẫn hiện +15 phút bình thường!).
+      // Thử cộng lại thành công -> gọi recordSession (dù kênh Telegram ném lỗi, UI vẫn hiện đủ phút bình thường!).
       await tester.tap(find.byKey(const Key('summary_retry_credit_button')));
       await tester.pumpAndSettle();
 
       expect(parent.recordedSessions, hasLength(1));
       expect(parent.recordedSessions.single.sessionId, 'sess_tg_1');
-      expect(find.text('+15 phút'), findsOneWidget);
+      expect(find.text('+${questions.length * 2} phút'), findsOneWidget);
     },
   );
 

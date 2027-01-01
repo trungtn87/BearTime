@@ -167,7 +167,7 @@ void main() {
   });
 
   testWidgets(
-    'trải nghiệm đủ 3 dạng bài, chống bấm đúp, phát lại âm thanh và cộng 15 phút trên màn hình nhỏ',
+    'trải nghiệm đủ 3 dạng bài, chống bấm đúp, phát lại âm thanh và cộng phút theo câu đúng trên màn hình nhỏ',
     (tester) async {
       // Màn hình nhỏ 360x640 để chắc chắn không tràn giao diện.
       tester.view.physicalSize = const Size(360, 640);
@@ -308,7 +308,7 @@ void main() {
       await tester.tap(nextBtn);
       await tester.pumpAndSettle();
 
-      // Câu 6: Điền từ vào câu -> chọn đúng sau 2 giây (tổng 5/6 >= 80% -> đạt +15 phút).
+      // Câu 6: Điền từ vào câu -> chọn đúng sau 2 giây (tổng 5/6 câu đúng -> +10 phút).
       clock = clock.add(const Duration(seconds: 2));
       final choice0q6 = find.byKey(const Key('quiz_choice_0'));
       await tester.ensureVisible(choice0q6);
@@ -320,12 +320,12 @@ void main() {
       await tester.tap(nextBtn);
       await tester.pumpAndSettle();
 
-      // Màn hình tổng kết: 5/6 câu đúng, cộng 900 giây (+15 phút) vào Kotlin.
-      expect(guard.rewardCalls, [900]);
+      // Màn hình tổng kết: 5/6 câu đúng, cộng 600 giây (+10 phút) vào Kotlin.
+      expect(guard.rewardCalls, [600]);
       expect(find.byKey(const Key('summary_reward_text')), findsOneWidget);
-      expect(find.text('+15 phút'), findsOneWidget);
+      expect(find.text('+10 phút'), findsOneWidget);
       expect(find.textContaining('5 / 6'), findsOneWidget);
-      expect(find.textContaining('15:00'), findsOneWidget);
+      expect(find.textContaining('10:00'), findsOneWidget);
     },
   );
 
@@ -411,8 +411,8 @@ void main() {
     await tester.tap(retryBtn);
     await tester.pumpAndSettle();
 
-    expect(guard.rewardCalls, [900]);
-    expect(find.text('+15 phút'), findsOneWidget);
+    expect(guard.rewardCalls, [720]);
+    expect(find.text('+12 phút'), findsOneWidget);
   });
 
   testWidgets('chọn lớp, chọn bài và thoát giữa phiên không thưởng phút', (
@@ -466,9 +466,7 @@ void main() {
     expect(find.text('Chọn lớp'), findsOneWidget);
   });
 
-  testWidgets('đạt dưới 80% thì không cộng phút và hiển thị rõ lý do', (
-    tester,
-  ) async {
+  testWidgets('dưới 80% vẫn được cộng phút theo số câu đúng', (tester) async {
     var clock = DateTime(2027, 1, 1, 13, 0, 0);
     final env = await openTestRepo(
       tester: tester,
@@ -524,7 +522,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // Đúng 4/6 câu (< 80%) -> không cộng phút.
+    // Đúng 4/6 câu -> vẫn được 8 phút.
     for (var i = 0; i < 6; i++) {
       clock = clock.add(const Duration(seconds: 2));
       final pickIndex = i < 4 ? 0 : 1;
@@ -538,9 +536,8 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    expect(guard.rewardCalls, isEmpty);
-    expect(find.text('+0 phút'), findsOneWidget);
-    expect(find.textContaining('5/6'), findsOneWidget);
+    expect(guard.rewardCalls, [480]);
+    expect(find.text('+8 phút'), findsOneWidget);
   });
 
   testWidgets(
@@ -685,7 +682,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      expect(guard.rewardCalls, [900]);
+      expect(guard.rewardCalls, [720]);
       expect(
         find.byKey(const Key('summary_retry_credit_button')),
         findsNothing,

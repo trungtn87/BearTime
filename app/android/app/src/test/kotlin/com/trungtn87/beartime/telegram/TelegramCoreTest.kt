@@ -185,7 +185,7 @@ class TelegramCoreTest {
                     wrongWords = wrong12,
                     passed = true,
                     creditedSeconds = 900,
-                    rewardReason = "fullReward",
+                    rewardReason = "perCorrectAnswer",
                     remainingSeconds = 900,
                 ),
                 fallbackGuardDay = "2027-01-01",
@@ -205,7 +205,7 @@ class TelegramCoreTest {
                     wrongWords = listOf("word_1"),
                     passed = true,
                     creditedSeconds = 900,
-                    rewardReason = "fullReward",
+                    rewardReason = "perCorrectAnswer",
                     remainingSeconds = 900,
                 ),
                 fallbackGuardDay = "2027-01-01",
@@ -257,16 +257,33 @@ class TelegramCoreTest {
                 lessonTitle = "Unit rất dài " + "A".repeat(1000),
                 guardDay = "2027-01-01",
                 totalQuestions = 8,
-                firstTryCorrect = 2,
+                firstTryCorrect = 0,
                 fastGuessCount = 3,
                 wrongWords = hugeWrongWords,
                 passed = false,
                 creditedSeconds = 0,
-                rewardReason = "notEnoughCorrect",
+                rewardReason = "noCorrectAnswer",
                 remainingSeconds = 0,
             ),
         )
         assertTrue(longMsg.length <= 4096)
+
+        val noneCorrect = TelegramMessageFormatter.formatSessionReport(
+            RecordedSessionInput(
+                sessionId = "s_none",
+                lessonTitle = "Unit 1",
+                guardDay = "2027-01-01",
+                totalQuestions = 6,
+                firstTryCorrect = 0,
+                fastGuessCount = 0,
+                wrongWords = emptyList(),
+                passed = false,
+                creditedSeconds = 0,
+                rewardReason = "noCorrectAnswer",
+                remainingSeconds = 0,
+            ),
+        )
+        assertTrue(noneCorrect.contains("chưa có câu nào đúng ngay lần đầu"))
     }
 
     @Test

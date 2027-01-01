@@ -7,7 +7,6 @@ import '../../app.dart';
 import '../../core/guard/guard_bridge.dart';
 import '../../core/guard/guard_state.dart';
 import '../../core/parent/parent_bridge.dart';
-import '../../core/policy/reward_policy.dart';
 import '../kid_ui/bear.dart';
 import '../kid_ui/kid_theme.dart';
 import '../kid_ui/scene.dart';
@@ -259,9 +258,7 @@ class _KidHomeScreenState extends State<KidHomeScreen>
           offset: const Offset(-10, 0),
           child: HoneyJar(
             size: size * 0.55,
-            level:
-                (state?.remainingSeconds ?? 0) /
-                RewardPolicy.defaultDailyCapSeconds,
+            level: (state?.remainingSeconds ?? 0) / honeyJarFullSeconds,
           ),
         ),
       ],
@@ -270,9 +267,8 @@ class _KidHomeScreenState extends State<KidHomeScreen>
 
   Widget _buildSheet(GuardState? state) {
     final earned = state?.earnedTodaySeconds ?? 0;
-    const perCell = RewardPolicy.defaultRewardSeconds;
-    const cap = RewardPolicy.defaultDailyCapSeconds;
-    const cells = cap ~/ perCell;
+    const perCell = honeyCellSeconds;
+    const cells = 4;
     return Container(
       width: double.infinity,
       decoration: const BoxDecoration(
@@ -293,7 +289,7 @@ class _KidHomeScreenState extends State<KidHomeScreen>
                     children: [
                       Text('Mật hôm nay', style: KidType.display(20)),
                       Text(
-                        '${earned ~/ 60} trên ${cap ~/ 60} phút',
+                        'Đã kiếm ${earned ~/ 60} phút',
                         style: KidType.body(15, color: KidColors.inkSoft),
                       ),
                     ],

@@ -4,31 +4,42 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   const policy = RewardPolicy();
 
-  group('Ngưỡng đạt >= 80% đúng ngay lần đầu', () {
-    test('6 câu cần 5, 7 câu cần 6, 8 câu cần 7', () {
-      expect(policy.requiredCorrectFor(6), 5);
-      expect(policy.requiredCorrectFor(7), 6);
-      expect(policy.requiredCorrectFor(8), 7);
+  RewardDecision evaluate(int correct, int total, {int prior = 0}) =>
+      policy.evaluate(
+        totalQuestions: total,
+        firstTryCorrect: correct,
+        priorCompletionsToday: prior,
+      );
 
-      expect(policy.isPassing(firstTryCorrect: 4, totalQuestions: 6), isFalse);
-      expect(policy.isPassing(firstTryCorrect: 5, totalQuestions: 6), isTrue);
-      expect(policy.isPassing(firstTryCorrect: 5, totalQuestions: 7), isFalse);
-      expect(policy.isPassing(firstTryCorrect: 6, totalQuestions: 7), isTrue);
-      expect(policy.isPassing(firstTryCorrect: 6, totalQuestions: 8), isFalse);
-      expect(policy.isPassing(firstTryCorrect: 7, totalQuestions: 8), isTrue);
+  group('Thưởng theo từng câu đúng ngay lần đầu', () {
+    test('mỗi câu đúng 2 phút, không cần đạt ngưỡng nào', () {
+      expect(evaluate(1, 7).awardedSeconds, 120);
+      expect(evaluate(3, 7).awardedSeconds, 360);
+      expect(evaluate(7, 7).awardedSeconds, 840);
+      expect(evaluate(3, 7).reason, RewardReason.perCorrectAnswer);
+      expect(evaluate(3, 7).explanationVi(), contains('2 phút'));
     });
 
-    test('không đạt thì thưởng 0 giây và ghi đúng lý do', () {
-      final result = policy.evaluate(
+    test('không đúng câu nào thì 0 phút và nói rõ lý do', () {
+      final result = evaluate(0, 6);
+      expect(result.awardedSeconds, 0);
+      expect(result.reason, RewardReason.noCorrectAnswer);
+    });
+
+    test('đổi được số phút mỗi câu', () {
+      const custom = RewardPolicy(secondsPerCorrect: 90);
+      final result = custom.evaluate(
         totalQuestions: 6,
         firstTryCorrect: 4,
-        priorPassesToday: 0,
-        earnedTodaySeconds: 0,
+        priorCompletionsToday: 0,
       );
-      expect(result.passed, isFalse);
-      expect(result.awardedSeconds, 0);
-      expect(result.reason, RewardReason.notEnoughCorrect);
-      expect(result.explanationVi(), contains('5/6'));
+      expect(result.awardedSeconds, 360);
+      expect(result.explanationVi(), contains('1,5 phút'));
+    });
+
+    test('mốc 80% chỉ còn dùng để xếp loại đạt', () {
+      expect(evaluate(4, 6).passed, isFalse);
+      expect(evaluate(5, 6).passed, isTrue);
     });
   });
 
@@ -42,74 +53,16 @@ void main() {
   });
 
   group('Lặp cùng bài trong ngày: 100% -> 30% -> 0%', () {
-    test('lần 1 được 900s, lần 2 được 270s (4,5 phút), lần 3+ được 0s', () {
-      final pass1 = policy.evaluate(
-        totalQuestions: 6,
-        firstTryCorrect: 5,
-        priorPassesToday: 0,
-        earnedTodaySeconds: 0,
-      );
-      expect(pass1.awardedSeconds, 900);
-      expect(pass1.reason, RewardReason.fullReward);
+    test('lần 2 được 30%, từ lần 3 được 0', () {
+      final second = evaluate(5, 6, prior: 1);
+      expect(second.awardedSeconds, 180);
+      expect(second.reason, RewardReason.reducedByRepeat);
 
-      final pass2 = policy.evaluate(
-        totalQuestions: 6,
-        firstTryCorrect: 6,
-        priorPassesToday: 1,
-        earnedTodaySeconds: 900,
-      );
-      expect(pass2.awardedSeconds, 270);
-      expect(pass2.reason, RewardReason.reducedByRepeat);
-      expect(RewardPolicy.formatDurationVi(pass2.awardedSeconds), '4,5 phút');
-
-      final pass3 = policy.evaluate(
-        totalQuestions: 6,
-        firstTryCorrect: 6,
-        priorPassesToday: 2,
-        earnedTodaySeconds: 1170,
-      );
-      expect(pass3.awardedSeconds, 0);
-      expect(pass3.reason, RewardReason.repeatLimitReached);
-
-      final pass4 = policy.evaluate(
-        totalQuestions: 6,
-        firstTryCorrect: 6,
-        priorPassesToday: 5,
-        earnedTodaySeconds: 1170,
-      );
-      expect(pass4.awardedSeconds, 0);
-      expect(pass4.reason, RewardReason.repeatLimitReached);
-    });
-  });
-
-  group('Trần 3600 giây/ngày theo earnedTodaySeconds từ Kotlin', () {
-    test('chỉ cộng phần còn lại dưới trần và dừng ở 0 khi đủ trần', () {
-      final partial = policy.evaluate(
-        totalQuestions: 7,
-        firstTryCorrect: 6,
-        priorPassesToday: 0,
-        earnedTodaySeconds: 3000,
-      );
-      expect(partial.awardedSeconds, 600);
-      expect(partial.reason, RewardReason.reducedByDailyCap);
-
-      final bothReduced = policy.evaluate(
-        totalQuestions: 7,
-        firstTryCorrect: 7,
-        priorPassesToday: 1,
-        earnedTodaySeconds: 3400,
-      );
-      expect(bothReduced.awardedSeconds, 200);
-      expect(bothReduced.reason, RewardReason.reducedByRepeatAndCap);
-
-      final capped = policy.evaluate(
-        totalQuestions: 8,
-        firstTryCorrect: 8,
-        priorPassesToday: 0,
-        earnedTodaySeconds: 3600,
-      );
-      expect(capped.awardedSeconds, 0);
-      expect(capped.reason, RewardReason.dailyCapReached);
+      for (final prior in [2, 5]) {
+        final later = evaluate(6, 6, prior: prior);
+        expect(later.awardedSeconds, 0);
+        expect(later.reason, RewardReason.repeatLimitReached);
+      }
     });
   });
 

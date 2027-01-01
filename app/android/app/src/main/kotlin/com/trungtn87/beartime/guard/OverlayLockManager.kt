@@ -123,7 +123,7 @@ class OverlayLockManager(private val context: Context) {
         } else {
             titleView?.text = "Hết phút rồi!"
             subtitleView?.text =
-                "Hũ mật cạn nên gấu ngủ gật. Học một bài để nhận tới 15 phút nhé."
+                "Hũ mật cạn nên gấu ngủ gật. Học một bài nhé, mỗi câu đúng là có thêm phút."
         }
     }
 

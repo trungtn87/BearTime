@@ -115,6 +115,12 @@ class _ForestPainter extends CustomPainter {
   bool shouldRepaint(_ForestPainter oldDelegate) => oldDelegate.isDay != isDay;
 }
 
+/// Hũ vẽ đầy khi còn từ 60 phút; chỉ là thang hình vẽ, không giới hạn phút kiếm được.
+const honeyJarFullSeconds = 60 * 60;
+
+/// Mỗi ô mật trên màn hình chính ứng với 15 phút kiếm được.
+const honeyCellSeconds = 15 * 60;
+
 /// Hũ mật: mực mật là số phút còn lại.
 class HoneyJar extends StatelessWidget {
   const HoneyJar({super.key, required this.level, this.size = 110});

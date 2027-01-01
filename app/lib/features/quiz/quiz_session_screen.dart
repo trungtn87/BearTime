@@ -893,10 +893,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
           ? 'Không cộng được phút vào ví phút của máy. Phiên học chưa được ghi là đã cộng; bé có thể bấm "Thử cộng lại".'
           : isLedgerSyncError
           ? settlement.walletErrorMessage ?? 'Ví đã được cộng phút nhưng không lưu được sổ cái cục bộ. Không cộng lại để tránh trùng.'
-          : decision.explanationVi(
-              fullRewardSeconds: policy.rewardSeconds,
-              dailyCapSeconds: policy.dailyCapSeconds,
-            ),
+          : decision.explanationVi(),
       walletLabel: isRetryableWalletError ? null : walletLabel,
       retry: isRetryableWalletError
           ? ChunkyButton.label(

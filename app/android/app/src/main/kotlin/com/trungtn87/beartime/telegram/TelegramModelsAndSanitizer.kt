@@ -111,8 +111,6 @@ object TelegramMessageFormatter {
             val base = "+${formatDurationVi(input.creditedSeconds)}"
             val extra = when (input.rewardReason) {
                 "reducedByRepeat" -> " (học lại lần 2: 30%)"
-                "reducedByDailyCap" -> " (chạm trần 60 phút/ngày)"
-                "reducedByRepeatAndCap" -> " (lần 2 & chạm trần ngày)"
                 else -> ""
             }
             "Phút được cộng: $base$extra"
@@ -145,7 +143,7 @@ object TelegramMessageFormatter {
         val text = buildString {
             appendLine("[BearTime] Tóm tắt cuối ngày $guardDay")
             appendLine("Số phiên học: ${stats.sessionCount}")
-            appendLine("Số phiên đạt: ${stats.passedCount}")
+            appendLine("Số phiên đúng từ 80%: ${stats.passedCount}")
             appendLine("Phút đã kiếm: ${formatDurationVi(walletTotals.earnedSeconds)}")
             appendLine("Phút đã dùng: ${formatDurationVi(walletTotals.usedSeconds)}")
             if (topWrong.isEmpty()) {
@@ -181,9 +179,8 @@ object TelegramMessageFormatter {
     }
 
     private fun rewardReasonVi(reason: String): String = when (reason) {
-        "notEnoughCorrect" -> "chưa đạt ngưỡng 80% đúng ngay lần đầu"
-        "repeatLimitReached" -> "đã hoàn thành bài này từ 3 lần trở lên hôm nay"
-        "dailyCapReached" -> "đã đạt trần 60 phút hôm nay"
+        "noCorrectAnswer" -> "chưa có câu nào đúng ngay lần đầu"
+        "repeatLimitReached" -> "đã học bài này từ 3 lần trở lên hôm nay"
         "wallet_error" -> "lỗi cộng phút vào ví"
         else -> "không đủ điều kiện cộng phút"
     }
