@@ -133,4 +133,14 @@ void main() {
       );
     });
   });
+
+  test('sao: làm xong 1, đạt 2, đúng hết 3, chưa làm 0', () {
+    const policy = RewardPolicy();
+    int stars(int correct, int total) =>
+        policy.starsFor(firstTryCorrect: correct, totalQuestions: total);
+    expect(stars(0, 0), 0);
+    expect(stars(4, 6), 1);
+    expect(stars(5, 6), 2);
+    expect(stars(6, 6), 3);
+  });
 }

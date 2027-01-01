@@ -7,6 +7,8 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -17,9 +19,11 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.trungtn87.beartime.MainActivity
+import com.trungtn87.beartime.R
 
 /**
  * Màn hình phủ `TYPE_APPLICATION_OVERLAY` khi hết phút hoặc khi phụ huynh khóa máy.
@@ -117,13 +121,70 @@ class OverlayLockManager(private val context: Context) {
             subtitleView?.text =
                 "Thiết bị tạm khóa bởi phụ huynh. Bé có thể về màn hình chính hoặc vào BearTime để học bài."
         } else {
-            titleView?.text = "Đã hết phút dùng máy!"
+            titleView?.text = "Hết phút rồi!"
             subtitleView?.text =
-                "Học một bài tiếng Anh trong BearTime để mở thêm phút sử dụng nhé."
+                "Hũ mật cạn nên gấu ngủ gật. Học một bài để nhận tới 15 phút nhé."
         }
     }
 
     private fun buildOverlayView(isForceLocked: Boolean): View {
+        val title = TextView(appContext).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 38f)
+            typeface = displayTypeface(800)
+            gravity = Gravity.CENTER
+        }
+        titleView = title
+
+        val subtitle = TextView(appContext).apply {
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = assetTypeface("BeVietnamPro-SemiBold.ttf") ?: Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(6), 0, 0)
+        }
+        subtitleView = subtitle
+        updateCopy(isForceLocked)
+
+        val copy = LinearLayout(appContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(28), dp(28), dp(28), dp(8))
+            addView(title)
+            addView(subtitle)
+        }
+
+        val bear = ImageView(appContext).apply {
+            setImageResource(R.drawable.lock_bear)
+            scaleType = ImageView.ScaleType.FIT_END
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        val scenePart = LinearLayout(appContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(copy, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(bear, LinearLayout.LayoutParams(WRAP, dp(200)))
+        }
+
+        val sheet = LinearLayout(appContext).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            addView(
+                chunkyButton("Học ngay để mở thêm phút", 20f, HONEY, HONEY_EDGE) { openQuiz() },
+                LinearLayout.LayoutParams(MATCH, WRAP),
+            )
+            addView(
+                chunkyButton("Về màn hình chính", 17f, Color.WHITE, PLAIN_EDGE) { goHome() },
+                LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(12) },
+            )
+        }
+
+        val content = LinearLayout(appContext).apply {
+            addView(scenePart)
+            addView(sheet)
+        }
+
         val root = object : FrameLayout(appContext) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.keyCode == KeyEvent.KEYCODE_BACK) {
@@ -134,116 +195,124 @@ class OverlayLockManager(private val context: Context) {
                 }
                 return super.dispatchKeyEvent(event)
             }
+
+            // Game và video thường xoay ngang, nên xếp lại khi kích thước đổi.
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                post { arrange(content, scenePart, bear, sheet, w, h) }
+            }
         }.apply {
-            setBackgroundColor(Color.parseColor("#F524180E"))
+            background = DuskForestDrawable(resources.displayMetrics.density)
             isClickable = true
             isFocusable = true
             isFocusableInTouchMode = true
-            val pad = dp(24)
-            setPadding(pad, pad, pad, pad)
         }
 
-        val card = LinearLayout(appContext).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            val pad = dp(24)
-            setPadding(pad, dp(28), pad, dp(24))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#FFF8F1"))
-                cornerRadius = dp(24).toFloat()
-            }
-            elevation = dp(8).toFloat()
-        }
-
-        val badge = TextView(appContext).apply {
-            text = "BearTime"
-            setTextColor(Color.parseColor("#8D5A2B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val title = TextView(appContext).apply {
-            setTextColor(Color.parseColor("#2B1D12"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                topMargin = dp(8)
-            }
-        }
-        titleView = title
-
-        val subtitle = TextView(appContext).apply {
-            setTextColor(Color.parseColor("#5C4634"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                topMargin = dp(12)
-                bottomMargin = dp(24)
-            }
-        }
-        subtitleView = subtitle
-        updateCopy(isForceLocked)
-
-        val learnButton = Button(appContext).apply {
-            text = "Học ngay để mở thêm phút"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#8D5A2B"))
-                cornerRadius = dp(14).toFloat()
-            }
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            )
-            setOnClickListener { openQuiz() }
-        }
-
-        val homeButton = Button(appContext).apply {
-            text = "Về màn hình chính"
-            isAllCaps = false
-            setTextColor(Color.parseColor("#8D5A2B"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable().apply {
-                setColor(Color.TRANSPARENT)
-                setStroke(dp(2), Color.parseColor("#8D5A2B"))
-                cornerRadius = dp(14).toFloat()
-            }
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply {
-                topMargin = dp(12)
-            }
-            setOnClickListener { goHome() }
-        }
-
-        card.addView(badge)
-        card.addView(title)
-        card.addView(subtitle)
-        card.addView(learnButton)
-        card.addView(homeButton)
-
-        val cardParams = FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.MATCH_PARENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER,
-        )
-        root.addView(card, cardParams)
+        val metrics = appContext.resources.displayMetrics
+        arrange(content, scenePart, bear, sheet, metrics.widthPixels, metrics.heightPixels)
+        root.addView(content, FrameLayout.LayoutParams(MATCH, MATCH))
         return root
     }
+
+    /** Dọc: gấu ngồi trên tấm thẻ nút bấm. Ngang: gấu bên trái, nút bên phải. */
+    private fun arrange(
+        content: LinearLayout,
+        scenePart: LinearLayout,
+        bear: ImageView,
+        sheet: LinearLayout,
+        width: Int,
+        height: Int,
+    ) {
+        val landscape = width > height
+        val pad = dp(20)
+        val navBar = navigationBarHeight()
+        content.orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        scenePart.layoutParams = if (landscape) {
+            LinearLayout.LayoutParams(0, MATCH, 1f)
+        } else {
+            LinearLayout.LayoutParams(MATCH, 0, 1f)
+        }
+        sheet.layoutParams = if (landscape) {
+            LinearLayout.LayoutParams(0, MATCH, 1f)
+        } else {
+            LinearLayout.LayoutParams(MATCH, WRAP)
+        }
+        // Cửa sổ phủ vẽ cả dưới thanh điều hướng, nên chừa chỗ để nút không bị che.
+        sheet.setPadding(
+            pad,
+            pad,
+            if (landscape) pad + navBar else pad,
+            if (landscape) pad else pad + navBar,
+        )
+        val r = dp(28).toFloat()
+        sheet.background = GradientDrawable().apply {
+            setColor(Color.WHITE)
+            cornerRadii = if (landscape) {
+                floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+            } else {
+                floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
+            }
+        }
+        bear.layoutParams = LinearLayout.LayoutParams(
+            WRAP,
+            (height * if (landscape) 0.42f else 0.27f).toInt(),
+        )
+        bear.adjustViewBounds = true
+    }
+
+    private fun chunkyButton(
+        label: String,
+        textSp: Float,
+        face: Int,
+        edge: Int,
+        onClick: () -> Unit,
+    ): Button {
+        val depth = dp(5)
+        fun layer(pressed: Boolean): LayerDrawable {
+            fun shape(color: Int) = GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = dp(18).toFloat()
+            }
+            val faceShape = shape(face).apply { setStroke(dp(2), edge) }
+            return LayerDrawable(arrayOf(shape(edge), faceShape)).apply {
+                val drop = if (pressed) depth - dp(1) else 0
+                setLayerInset(0, 0, drop, 0, 0)
+                setLayerInset(1, 0, drop, 0, depth - drop)
+            }
+        }
+        return Button(appContext).apply {
+            text = label
+            isAllCaps = false
+            setTextColor(INK)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
+            typeface = displayTypeface(700)
+            stateListAnimator = null
+            background = StateListDrawable().apply {
+                addState(intArrayOf(android.R.attr.state_pressed), layer(true))
+                addState(intArrayOf(), layer(false))
+            }
+            setPadding(dp(14), dp(12), dp(14), dp(12) + depth)
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun navigationBarHeight(): Int {
+        val res = appContext.resources
+        val id = res.getIdentifier("navigation_bar_height", "dimen", "android")
+        return if (id > 0) res.getDimensionPixelSize(id) else dp(48)
+    }
+
+    /** Phông chữ dùng chung file với giao diện Flutter; thiếu file thì dùng phông hệ thống. */
+    private fun assetTypeface(fileName: String, weight: Int? = null): Typeface? = try {
+        Typeface.Builder(appContext.assets, "flutter_assets/assets/fonts/$fileName")
+            .apply { if (weight != null) setFontVariationSettings("'wght' $weight") }
+            .build()
+    } catch (_: RuntimeException) {
+        null
+    }
+
+    private fun displayTypeface(weight: Int): Typeface =
+        assetTypeface("Baloo2.ttf", weight) ?: Typeface.DEFAULT_BOLD
 
     private fun openQuiz() {
         hide()
@@ -285,4 +354,13 @@ class OverlayLockManager(private val context: Context) {
         value.toFloat(),
         appContext.resources.displayMetrics,
     ).toInt()
+
+    private companion object {
+        const val MATCH = LinearLayout.LayoutParams.MATCH_PARENT
+        const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
+        val INK = Color.parseColor("#16324A")
+        val HONEY = Color.parseColor("#FFC02E")
+        val HONEY_EDGE = Color.parseColor("#E09600")
+        val PLAIN_EDGE = Color.parseColor("#BFDDE3")
+    }
 }

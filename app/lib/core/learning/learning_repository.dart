@@ -41,6 +41,7 @@ class LessonCatalogSnapshot {
     required this.availableGrades,
     required this.lessonsByGrade,
     required this.todayPassCounts,
+    this.bestStars = const {},
     required this.wrongBookCountInGrade,
     required this.dueReviewCountInGrade,
     required this.guardDay,
@@ -52,6 +53,9 @@ class LessonCatalogSnapshot {
   final List<int> availableGrades;
   final Map<int, List<StudyLesson>> lessonsByGrade;
   final Map<String, int> todayPassCounts;
+
+  /// Số sao cao nhất (1–3) bé từng đạt ở mỗi bài, tính trên mọi ngày.
+  final Map<String, int> bestStars;
   final int wrongBookCountInGrade;
   final int dueReviewCountInGrade;
   final String guardDay;
@@ -357,6 +361,7 @@ class LearningRepository {
         : RewardPolicy.guardDayFor(_now());
 
     final passCounts = await getTodayPassCounts(guardDay);
+    final bestStars = await getBestStars(selectedGrade);
     final wrongItems = await getWrongBookItems(grade: selectedGrade);
     final dueCount = await getDueReviewCount(grade: selectedGrade);
 
@@ -367,10 +372,31 @@ class LearningRepository {
       availableGrades: available,
       lessonsByGrade: _lessonsByGrade,
       todayPassCounts: passCounts,
+      bestStars: bestStars,
       wrongBookCountInGrade: wrongItems.length,
       dueReviewCountInGrade: dueCount,
       guardDay: guardDay,
     );
+  }
+
+  /// Số sao cao nhất của từng bài trong [grade], đọc từ lịch sử phiên học sẵn có.
+  Future<Map<String, int>> getBestStars(int grade) async {
+    final rows = await _database.db.query(
+      BearTimeDatabase.tableStudySessions,
+      columns: ['lesson_id', 'total_questions', 'first_try_correct'],
+      where: 'grade = ?',
+      whereArgs: [grade],
+    );
+    final result = <String, int>{};
+    for (final row in rows) {
+      final lessonId = row['lesson_id']! as String;
+      final stars = rewardPolicy.starsFor(
+        firstTryCorrect: (row['first_try_correct']! as num).toInt(),
+        totalQuestions: (row['total_questions']! as num).toInt(),
+      );
+      if (stars > (result[lessonId] ?? 0)) result[lessonId] = stars;
+    }
+    return result;
   }
 
   Future<Map<String, int>> getTodayPassCounts(String guardDay) async {

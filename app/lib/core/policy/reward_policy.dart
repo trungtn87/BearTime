@@ -109,6 +109,19 @@ class RewardPolicy {
     return (totalQuestions * passAccuracy - 1e-9).ceil();
   }
 
+  /// Sao của một phiên đã làm xong: đúng hết 3, đạt yêu cầu 2, chưa đạt 1.
+  /// Sao chỉ để bé xem tiến bộ, không ảnh hưởng số phút thưởng.
+  int starsFor({required int firstTryCorrect, required int totalQuestions}) {
+    if (totalQuestions <= 0) return 0;
+    if (firstTryCorrect >= totalQuestions) return 3;
+    return isPassing(
+          firstTryCorrect: firstTryCorrect,
+          totalQuestions: totalQuestions,
+        )
+        ? 2
+        : 1;
+  }
+
   /// Kiểm tra phiên học có đạt ngưỡng >= 80% đúng ngay lần đầu hay không.
   bool isPassing({required int firstTryCorrect, required int totalQuestions}) {
     if (totalQuestions <= 0) return false;

@@ -77,4 +77,40 @@ void main() {
     expect(find.textContaining('Thiếu'), findsNothing);
     expect(guard.startServiceCalls, 1);
   });
+
+  testWidgets('nút Học ngay luôn hiện đủ và không tràn trên màn hình nhỏ', (
+    tester,
+  ) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1.0;
+    final guard = FakeGuardBridge(
+      initialState: const GuardState(
+        remainingSeconds: 0,
+        earnedTodaySeconds: 1800,
+        usedTodaySeconds: 1800,
+        isForceLocked: false,
+      ),
+      initialPermissions: const GuardPermissions.none(),
+    );
+    addTearDown(guard.dispose);
+    for (final size in const [Size(320, 568), Size(640, 360)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery.withClampedTextScaling(
+            minScaleFactor: 1.3,
+            child: child!,
+          ),
+          home: KidHomeScreen(
+            key: ValueKey(size),
+            guard: guard,
+            debugMode: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('Học ngay').hitTestable(), findsOneWidget);
+    }
+  });
 }
