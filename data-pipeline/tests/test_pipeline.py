@@ -1,7 +1,9 @@
 import json
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
+import generate_audio_tts
 from check_data import check_units
 from extract_global_success import (
     build_units,
@@ -58,6 +60,12 @@ class PipelineTest(unittest.TestCase):
         self.assertEqual(units, [(0, "Start", [("eraser", "x")])])
         built = build_units(1, "ss", "i-Learn Smart Start", units, {(0, "eraser"): ("An eraser.", "x")})
         self.assertEqual(check_units(built, SCHEMA), [])
+
+    def test_audio_is_redone_when_the_voice_or_speed_changes(self):
+        before = generate_audio_tts.cache_key("ball")
+        for name in ("VOICE", "RATE", "PEAK_DB"):
+            with patch.object(generate_audio_tts, name, "khác"):
+                self.assertNotEqual(generate_audio_tts.cache_key("ball"), before)
 
 
 if __name__ == "__main__":

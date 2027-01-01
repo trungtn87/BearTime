@@ -22,5 +22,5 @@ python -m unittest discover -s tests -t .
 - `schema/unit.schema.json`: hợp đồng dữ liệu, khớp với `app/lib/core/content/learning_unit.dart`.
 - Unit có `id` bắt đầu bằng `gs` là Global Success, `ss` là Smart Start. 87 mẫu câu trong file Smart Start chưa dùng.
 - `output/`: kết quả sinh ra, không commit.
-- Giọng đọc `en-US-AnaNeural`, mp3 48 kbps.
+- Giọng đọc `en-US-EmmaNeural`, chậm 15%, mọi file có cùng đỉnh âm lượng, mp3 64 kbps. Cần cài `ffmpeg`.
 - Nguồn không chia Lesson và không có phiên âm, nên hai trường này để trống.
