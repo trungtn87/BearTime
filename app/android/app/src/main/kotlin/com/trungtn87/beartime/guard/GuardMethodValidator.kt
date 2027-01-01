@@ -8,6 +8,8 @@ sealed class ValidationResult<out T> {
 /** Kiểm tra dữ liệu đầu vào cho các lệnh trên kênh `vn.kidguard/control`. */
 object GuardMethodValidator {
     const val MAX_SECONDS_PER_CALL = 86_400
+    const val MIN_ADJUST_DELTA_SECONDS = -3_600
+    const val MAX_ADJUST_DELTA_SECONDS = 3_600
 
     val VALID_PERMISSIONS: Set<String> = setOf(
         "usageStats",
@@ -27,6 +29,18 @@ object GuardMethodValidator {
             )
         }
         return ValidationResult.Ok(seconds)
+    }
+
+    fun validateAdjustRemainingSeconds(raw: Any?): ValidationResult<Int> {
+        val delta = extractExactInt(raw)
+            ?: return ValidationResult.Err("INVALID_ARGUMENT", "delta must be an integer")
+        if (delta == 0 || delta !in MIN_ADJUST_DELTA_SECONDS..MAX_ADJUST_DELTA_SECONDS) {
+            return ValidationResult.Err(
+                "INVALID_ARGUMENT",
+                "delta must be non-zero and between $MIN_ADJUST_DELTA_SECONDS and $MAX_ADJUST_DELTA_SECONDS",
+            )
+        }
+        return ValidationResult.Ok(delta)
     }
 
     fun validateSetForceLocked(raw: Any?): ValidationResult<Boolean> {

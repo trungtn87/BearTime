@@ -793,5 +793,31 @@ class LearningRepository {
     return ((rows.first['cnt'] as num?) ?? 0).toInt();
   }
 
+  /// Ghi sổ cái `wallet_ledger` cho thao tác cộng/trừ phút của phụ huynh.
+  Future<void> recordParentAdjustment({
+    required int appliedSeconds,
+    String guardDay = '',
+    Random? random,
+  }) async {
+    final now = _now();
+    final nowMs = now.millisecondsSinceEpoch;
+    final rng = random ?? Random();
+    final suffix = rng.nextInt(0x1000000).toRadixString(16).padLeft(6, '0');
+    final sessionId = 'parent_${nowMs}_$suffix';
+    final effectiveDay = guardDay.isNotEmpty
+        ? guardDay
+        : RewardPolicy.guardDayFor(now);
+
+    await _database.db.insert(BearTimeDatabase.tableWalletLedger, {
+      'session_id': sessionId,
+      'lesson_id': 'parent_adjust',
+      'guard_day': effectiveDay,
+      'seconds': appliedSeconds,
+      'status': 'parent',
+      'created_at_ms': nowMs,
+      'note': appliedSeconds >= 0 ? 'parent_add' : 'parent_subtract',
+    }, conflictAlgorithm: ConflictAlgorithm.abort);
+  }
+
   Future<void> close() => _database.close();
 }

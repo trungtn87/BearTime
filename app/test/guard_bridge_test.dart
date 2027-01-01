@@ -34,6 +34,17 @@ void main() {
                 'isForceLocked': false,
                 'lastResetDate': '2026-12-31',
               };
+            case 'adjustRemainingSeconds':
+              final delta = args!['delta']! as int;
+              final next = (180 + delta).clamp(0, 86400);
+              return {
+                'remainingSeconds': next,
+                'earnedTodaySeconds': 900,
+                'usedTodaySeconds': 720,
+                'isForceLocked': false,
+                'lastResetDate': '2026-12-31',
+                'appliedSeconds': next - 180,
+              };
             case 'setForceLocked':
               return {
                 'remainingSeconds': 60,
@@ -83,6 +94,11 @@ void main() {
     final rewarded = await bridge.addRewardSeconds(300);
     expect(rewarded.remainingSeconds, 300);
 
+    final adjusted = await bridge.adjustRemainingSeconds(-600);
+    expect(adjusted.state.remainingSeconds, 0);
+    expect(adjusted.state.earnedTodaySeconds, 900);
+    expect(adjusted.appliedSeconds, -180);
+
     final locked = await bridge.setForceLocked(true);
     expect(locked.isForceLocked, isTrue);
 
@@ -103,6 +119,7 @@ void main() {
     expect(recordedCalls.map((c) => c.method).toList(), [
       'getState',
       'addRewardSeconds',
+      'adjustRemainingSeconds',
       'setForceLocked',
       'setDebugRemainingSeconds',
       'getPermissionsStatus',
@@ -117,6 +134,18 @@ void main() {
       final debugBridge = ChannelGuardBridge(isDebugMode: true);
       await expectLater(debugBridge.addRewardSeconds(0), throwsArgumentError);
       await expectLater(debugBridge.addRewardSeconds(-10), throwsArgumentError);
+      await expectLater(
+        debugBridge.adjustRemainingSeconds(0),
+        throwsArgumentError,
+      );
+      await expectLater(
+        debugBridge.adjustRemainingSeconds(3601),
+        throwsArgumentError,
+      );
+      await expectLater(
+        debugBridge.adjustRemainingSeconds(-3601),
+        throwsArgumentError,
+      );
       await expectLater(
         debugBridge.setDebugRemainingSeconds(-1),
         throwsArgumentError,

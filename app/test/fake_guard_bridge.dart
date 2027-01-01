@@ -20,6 +20,7 @@ class FakeGuardBridge implements GuardBridge {
   final openedPermissions = <GuardPermissionType>[];
   final debugRemainingCalls = <int>[];
   final rewardCalls = <int>[];
+  final adjustCalls = <int>[];
   final forceLockCalls = <bool>[];
   int startServiceCalls = 0;
   Object? nextRewardError;
@@ -83,6 +84,26 @@ class FakeGuardBridge implements GuardBridge {
     );
     emitState(next);
     return next;
+  }
+
+  @override
+  Future<GuardAdjustmentResult> adjustRemainingSeconds(int delta) async {
+    if (delta == 0 || delta < -3600 || delta > 3600) {
+      throw ArgumentError.value(delta, 'delta');
+    }
+    adjustCalls.add(delta);
+    final oldRemaining = _state.remainingSeconds;
+    final newRemaining = (oldRemaining + delta).clamp(0, 86400);
+    final applied = newRemaining - oldRemaining;
+    final next = GuardState(
+      remainingSeconds: newRemaining,
+      earnedTodaySeconds: _state.earnedTodaySeconds,
+      usedTodaySeconds: _state.usedTodaySeconds,
+      isForceLocked: _state.isForceLocked,
+      lastResetDate: _state.lastResetDate,
+    );
+    emitState(next);
+    return GuardAdjustmentResult(state: next, appliedSeconds: applied);
   }
 
   @override

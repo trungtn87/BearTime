@@ -188,8 +188,14 @@ class _BearTimeAppState extends State<BearTimeApp> {
           now: widget.now,
           random: widget.random,
         ),
-        Routes.parent: (_) =>
-            ParentScreen(guard: widget.guard, parent: _parentBridge),
+        Routes.parent: (_) => ParentScreen(
+          guard: widget.guard,
+          parent: _parentBridge,
+          repository: widget.learningRepository ?? _sharedRepository,
+          repositoryLoader: _getOrCreateRepository,
+          now: widget.now,
+          random: widget.random,
+        ),
       },
     );
   }

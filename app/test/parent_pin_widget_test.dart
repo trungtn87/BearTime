@@ -129,6 +129,13 @@ void main() {
     await tester.tap(find.byKey(const Key('pin_verify_submit')));
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('pin_change_submit')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
     await tester.enterText(find.byKey(const Key('pin_old_input')), '9999');
     await tester.enterText(find.byKey(const Key('pin_new_input')), '5678');
     await tester.enterText(
@@ -147,6 +154,7 @@ void main() {
       find.byKey(const Key('pin_new_confirm_input')),
       '5678',
     );
+    await tester.ensureVisible(find.byKey(const Key('pin_change_submit')));
     await tester.tap(find.byKey(const Key('pin_change_submit')));
     await tester.pumpAndSettle();
 

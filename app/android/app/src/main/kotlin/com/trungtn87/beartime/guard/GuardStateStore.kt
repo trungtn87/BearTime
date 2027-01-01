@@ -22,6 +22,13 @@ data class GuardState(
     )
 }
 
+data class GuardAdjustResult(
+    val state: GuardState,
+    val appliedSeconds: Int,
+) {
+    fun toMap(): Map<String, Any> = state.toMap() + ("appliedSeconds" to appliedSeconds)
+}
+
 /** Giao diện lưu trữ tối giản để `GuardStateStore` kiểm thử được trên JVM. */
 internal interface GuardStorageBackend {
     fun read(): GuardWalletSnapshot
@@ -128,6 +135,39 @@ class GuardStateStore internal constructor(
         return updatedState
     }
 
+    fun adjustRemainingSeconds(
+        deltaSeconds: Int,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): GuardAdjustResult {
+        require(deltaSeconds != 0 && deltaSeconds in MIN_ADJUST_DELTA_SECONDS..MAX_ADJUST_DELTA_SECONDS) {
+            "deltaSeconds must be non-zero and between $MIN_ADJUST_DELTA_SECONDS and $MAX_ADJUST_DELTA_SECONDS"
+        }
+        var shouldNotify = false
+        val result = synchronized(lock) {
+            val before = readLocked()
+            val base = ensureResetLocked(nowWallMillis)
+            val oldRemaining = base.state.remainingSeconds
+            val newRemaining = (oldRemaining.toLong() + deltaSeconds.toLong())
+                .coerceIn(0L, MAX_WALLET_SECONDS.toLong())
+                .toInt()
+            val applied = newRemaining - oldRemaining
+            val newRemainder = if (newRemaining <= 0) 0L else base.remainderMillis
+            val updated = base.copy(
+                state = base.state.copy(remainingSeconds = newRemaining),
+                remainderMillis = newRemainder,
+            )
+            if (updated != before) {
+                writeLocked(updated)
+            }
+            shouldNotify = updated.state != before.state
+            GuardAdjustResult(state = updated.state, appliedSeconds = applied)
+        }
+        if (shouldNotify) {
+            notifyListeners(result.state)
+        }
+        return result
+    }
+
     fun setForceLocked(
         locked: Boolean,
         nowWallMillis: Long = System.currentTimeMillis(),
@@ -227,6 +267,9 @@ class GuardStateStore internal constructor(
 
     companion object {
         private const val PREFS_NAME = "guard_state"
+        const val MIN_ADJUST_DELTA_SECONDS = -3_600
+        const val MAX_ADJUST_DELTA_SECONDS = 3_600
+        const val MAX_WALLET_SECONDS = 86_400
 
         @Volatile
         private var instance: GuardStateStore? = null
