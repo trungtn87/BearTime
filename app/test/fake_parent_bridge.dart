@@ -24,6 +24,8 @@ class FakeParentBridge implements ParentBridge {
   String _chatId = '';
   bool _sendAfterSession = false;
   bool _sendDailySummary = false;
+  bool _alertWrongPin = true;
+  bool _notifyParentLogin = true;
   bool _hasCompletedInitialTest = false;
   String pausedTelegramError = '';
   int pendingTelegramQueue = 0;
@@ -216,6 +218,8 @@ class FakeParentBridge implements ParentBridge {
       chatId: _chatId,
       sendAfterSession: _sendAfterSession,
       sendDailySummary: _sendDailySummary,
+      alertWrongPin: _alertWrongPin,
+      notifyParentLogin: _notifyParentLogin,
       pausedError: pausedTelegramError,
       pendingQueueCount: pendingTelegramQueue,
     );
@@ -231,6 +235,8 @@ class FakeParentBridge implements ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool? alertWrongPin,
+    bool? notifyParentLogin,
     bool resumePaused = true,
   }) async {
     final credentialsChanged =
@@ -249,6 +255,8 @@ class FakeParentBridge implements ParentBridge {
     }
     if (sendAfterSession != null) _sendAfterSession = sendAfterSession;
     if (sendDailySummary != null) _sendDailySummary = sendDailySummary;
+    if (alertWrongPin != null) _alertWrongPin = alertWrongPin;
+    if (notifyParentLogin != null) _notifyParentLogin = notifyParentLogin;
     return _telegramSnapshot();
   }
 
@@ -258,6 +266,8 @@ class FakeParentBridge implements ParentBridge {
     _chatId = '';
     _sendAfterSession = false;
     _sendDailySummary = false;
+    _alertWrongPin = true;
+    _notifyParentLogin = true;
     _hasCompletedInitialTest = false;
     pausedTelegramError = '';
     pendingTelegramQueue = 0;
@@ -312,5 +322,21 @@ class FakeParentBridge implements ParentBridge {
     if (recordSessionThrows) {
       throw PlatformException(code: 'CHANNEL_ERROR', message: 'Offline');
     }
+  }
+
+  UninstallGuardStatus uninstallGuard = const UninstallGuardStatus();
+
+  @override
+  Future<UninstallGuardStatus> getUninstallGuardStatus() async =>
+      uninstallGuard;
+
+  @override
+  Future<void> enableUninstallGuard() async {
+    uninstallGuard = const UninstallGuardStatus(active: true, wanted: true);
+  }
+
+  @override
+  Future<void> disableUninstallGuard() async {
+    uninstallGuard = const UninstallGuardStatus();
   }
 }

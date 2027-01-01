@@ -8,6 +8,7 @@ import 'package:beartime/core/learning/learning_repository.dart';
 import 'package:beartime/core/learning/quiz_models.dart';
 import 'package:beartime/core/parent/parent_bridge.dart';
 import 'package:beartime/features/parent/parent_screen.dart';
+import 'package:beartime/features/parent/uninstall_guard_section.dart';
 import 'package:beartime/features/quiz/quiz_session_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -391,4 +392,74 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'hai công tắc cảnh báo bảo mật mặc định bật và tắt được độc lập',
+    (tester) async {
+      final guard = FakeGuardBridge();
+      final parent = FakeParentBridge(initialPin: '1234');
+      addTearDown(guard.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ParentScreen(guard: guard, parent: parent),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('pin_verify_input')), '1234');
+      await tester.tap(find.byKey(const Key('pin_verify_submit')));
+      await tester.pumpAndSettle();
+
+      final wrongPin = find.byKey(const Key('telegram_wrong_pin_switch'));
+      final login = find.byKey(const Key('telegram_parent_login_switch'));
+      await tester.scrollUntilVisible(
+        login,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(wrongPin).value, isTrue);
+      expect(tester.widget<SwitchListTile>(login).value, isTrue);
+
+      await tester.ensureVisible(login);
+      await tester.pumpAndSettle();
+      await tester.tap(login);
+      await tester.pumpAndSettle();
+
+      final saved = await parent.getTelegramConfig();
+      expect(saved.alertWrongPin, isTrue);
+      expect(saved.notifyParentLogin, isFalse);
+      expect(tester.widget<SwitchListTile>(login).value, isFalse);
+    },
+  );
+
+  testWidgets('khóa gỡ cài đặt bật, tắt và báo khi bị tắt trộm', (
+    tester,
+  ) async {
+    final parent = FakeParentBridge(initialPin: '1234');
+    Future<void> show() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: UninstallGuardSection(key: UniqueKey(), parent: parent),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    final toggle = find.byKey(const Key('uninstall_guard_switch'));
+    await show();
+    expect(tester.widget<SwitchListTile>(toggle).value, isFalse);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(tester.widget<SwitchListTile>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(parent.uninstallGuard.wanted, isFalse);
+
+    parent.uninstallGuard = const UninstallGuardStatus(wanted: true);
+    await show();
+    expect(find.textContaining('bị tắt mà không có mã PIN'), findsOneWidget);
+  });
 }

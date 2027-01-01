@@ -145,6 +145,8 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
   Future<void> _saveConfig({
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool? alertWrongPin,
+    bool? notifyParentLogin,
     bool resumePaused = true,
   }) async {
     if (_busy) return;
@@ -162,6 +164,8 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
         chatId: _chatIdController.text.trim(),
         sendAfterSession: sendAfterSession ?? _config.sendAfterSession,
         sendDailySummary: sendDailySummary ?? _config.sendDailySummary,
+        alertWrongPin: alertWrongPin ?? _config.alertWrongPin,
+        notifyParentLogin: notifyParentLogin ?? _config.notifyParentLogin,
         resumePaused: resumePaused,
       );
       if (!mounted) return;
@@ -382,6 +386,34 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
                     ? null
                     : (val) => _saveConfig(
                         sendDailySummary: val,
+                        resumePaused: false,
+                      ),
+              ),
+              SwitchListTile(
+                key: const Key('telegram_wrong_pin_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Cảnh báo khi bé mò PIN hoặc gỡ app'),
+                subtitle: const Text(
+                  'Nhập sai 3 lần, bị khóa nhập, thử gỡ hoặc tắt quyền',
+                ),
+                value: _config.alertWrongPin,
+                onChanged: _busy
+                    ? null
+                    : (val) =>
+                          _saveConfig(alertWrongPin: val, resumePaused: false),
+              ),
+              SwitchListTile(
+                key: const Key('telegram_parent_login_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Báo khi mở khu vực phụ huynh'),
+                subtitle: const Text(
+                  'Gồm cả khi đổi mã PIN hoặc mở khóa gỡ app',
+                ),
+                value: _config.notifyParentLogin,
+                onChanged: _busy
+                    ? null
+                    : (val) => _saveConfig(
+                        notifyParentLogin: val,
                         resumePaused: false,
                       ),
               ),

@@ -91,6 +91,8 @@ class TelegramConfigSnapshot {
     this.chatId = '',
     this.sendAfterSession = false,
     this.sendDailySummary = false,
+    this.alertWrongPin = true,
+    this.notifyParentLogin = true,
     this.pausedError = '',
     this.pendingQueueCount = 0,
   });
@@ -103,6 +105,8 @@ class TelegramConfigSnapshot {
         chatId: (map['chatId'] as String?) ?? '',
         sendAfterSession: (map['sendAfterSession'] as bool?) ?? false,
         sendDailySummary: (map['sendDailySummary'] as bool?) ?? false,
+        alertWrongPin: (map['alertWrongPin'] as bool?) ?? true,
+        notifyParentLogin: (map['notifyParentLogin'] as bool?) ?? true,
         pausedError: (map['pausedError'] as String?) ?? '',
         pendingQueueCount: ((map['pendingQueueCount'] as num?) ?? 0).toInt(),
       );
@@ -113,6 +117,8 @@ class TelegramConfigSnapshot {
   final String chatId;
   final bool sendAfterSession;
   final bool sendDailySummary;
+  final bool alertWrongPin;
+  final bool notifyParentLogin;
   final String pausedError;
   final int pendingQueueCount;
 }
@@ -178,6 +184,22 @@ class SessionReportPayload {
   };
 }
 
+/// Trạng thái khóa gỡ cài đặt (quyền quản trị thiết bị).
+class UninstallGuardStatus {
+  const UninstallGuardStatus({this.active = false, this.wanted = false});
+
+  factory UninstallGuardStatus.fromMap(Map<Object?, Object?> map) =>
+      UninstallGuardStatus(
+        active: (map['active'] as bool?) ?? false,
+        wanted: (map['wanted'] as bool?) ?? false,
+      );
+
+  final bool active;
+
+  /// Phụ huynh đã bật và chưa tự tắt; `wanted && !active` nghĩa là bị tắt trộm.
+  final bool wanted;
+}
+
 /// Cổng giao tiếp giữa Flutter và Kotlin cho khu vực phụ huynh (`vn.kidguard/parent`).
 abstract interface class ParentBridge {
   Future<PinStatus> getPinStatus();
@@ -210,6 +232,8 @@ abstract interface class ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool? alertWrongPin,
+    bool? notifyParentLogin,
     bool resumePaused = true,
   });
 
@@ -223,6 +247,13 @@ abstract interface class ParentBridge {
   });
 
   Future<void> recordSession(SessionReportPayload payload);
+
+  Future<UninstallGuardStatus> getUninstallGuardStatus();
+
+  /// Mở trang hệ thống để phụ huynh bật quyền quản trị thiết bị.
+  Future<void> enableUninstallGuard();
+
+  Future<void> disableUninstallGuard();
 }
 
 class ChannelParentBridge implements ParentBridge {
@@ -311,6 +342,8 @@ class ChannelParentBridge implements ParentBridge {
     String? chatId,
     bool? sendAfterSession,
     bool? sendDailySummary,
+    bool? alertWrongPin,
+    bool? notifyParentLogin,
     bool resumePaused = true,
   }) async {
     final args = <String, Object?>{'resumePaused': resumePaused};
@@ -325,6 +358,12 @@ class ChannelParentBridge implements ParentBridge {
     }
     if (sendDailySummary != null) {
       args['sendDailySummary'] = sendDailySummary;
+    }
+    if (alertWrongPin != null) {
+      args['alertWrongPin'] = alertWrongPin;
+    }
+    if (notifyParentLogin != null) {
+      args['notifyParentLogin'] = notifyParentLogin;
     }
     final map = await _channel.invokeMapMethod<Object?, Object?>(
       'saveTelegramConfig',
@@ -378,5 +417,23 @@ class ChannelParentBridge implements ParentBridge {
   @override
   Future<void> recordSession(SessionReportPayload payload) async {
     await _channel.invokeMethod<Object?>('recordSession', payload.toMap());
+  }
+
+  @override
+  Future<UninstallGuardStatus> getUninstallGuardStatus() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'getUninstallGuardStatus',
+    );
+    return UninstallGuardStatus.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<void> enableUninstallGuard() async {
+    await _channel.invokeMethod<Object?>('enableUninstallGuard');
+  }
+
+  @override
+  Future<void> disableUninstallGuard() async {
+    await _channel.invokeMethod<Object?>('disableUninstallGuard');
   }
 }

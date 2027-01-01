@@ -13,11 +13,13 @@ Flutter + Kotlin, Android 10 trở lên (`minSdk 29`, `targetSdk 35`), không d�
 ## Khu vực phụ huynh (Phase 4)
 
 - **Mã PIN (4–6 chữ số)**: lưu `SHA-256(salt + PIN)` trong Kotlin (`SharedPreferences` `parent_pin`, `allowBackup="false"`). Sai 5 lần liên tiếp bị khóa nhập 120 giây tính theo `elapsedRealtime` (chống chỉnh đồng hồ, khởi động lại máy khi đang khóa sẽ tính lại đủ 120 giây).
-  - **Quên PIN**: phải xóa dữ liệu ứng dụng trong Cài đặt Android và sẽ mất lịch sử học.
+  - **Quên PIN**: phải xóa dữ liệu ứng dụng trong Cài đặt Android và sẽ mất lịch sử học. Nếu đang bật khóa gỡ cài đặt: khởi động vào chế độ an toàn, tắt BearTime trong mục Ứng dụng quản trị thiết bị rồi mới xóa dữ liệu được.
 - **Bảng điều khiển nhanh**: `+10 phút`, `-10 phút` (không làm thay đổi trần kiếm phút trong ngày của bé, ghi sổ cái `wallet_ledger`), `Khóa máy ngay` / `Mở khóa`, xem số phút còn lại/đã kiếm/đã dùng theo thời gian thực.
 - **Bật/tắt Unit**: lưu `disabled_unit_ids` trong `app_config`, yêu cầu mỗi lớp đang bật có ít nhất 6 từ, giữ nguyên `review_state` khi tắt và bật lại.
 - **Nhập gói bài `.zip`**: chọn từng gói `gs1.zip`..`gs5.zip` từ bộ nhớ máy (miễn trừ tạm ứng dụng chọn file tối đa 3 phút khi ví bằng 0) hoặc từ URL `https://`, kiểm tra schema/kích thước trước khi ghi, xem trước rồi mới nhập từng Unit.
 - **Báo cáo Telegram**: gửi bằng WorkManager + `HttpURLConnection` (văn bản thuần tiếng Việt, không `parse_mode`), có hàng đợi bền tối đa 50 tin và tóm tắt cuối ngày lúc 21:00.
+  - **Cảnh báo bảo mật** (hai công tắc riêng, mặc định bật): báo khi nhập sai mã PIN 3 lần liên tiếp và khi bị khóa nhập ở lần thứ 5; báo mỗi lần khu vực phụ huynh được mở hoặc mã PIN được đổi. Tin ghi giờ xảy ra và không chứa mã đã nhập. Mất mạng thì tin chờ trong hàng đợi.
+- **Khóa gỡ cài đặt** (tùy chọn): dùng quyền quản trị thiết bị nên Android không cho gỡ app, xóa dữ liệu hay buộc dừng; màn hình tắt quyền bị chặn bằng mã PIN (đúng PIN được 2 phút để gỡ). Chế độ an toàn, máy tính (adb) và khôi phục cài đặt gốc vẫn gỡ được.
 
 ### Tạo bot Telegram bằng BotFather
 

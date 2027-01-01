@@ -17,7 +17,7 @@
 ## Lưu ý về mã PIN phụ huynh
 
 - Mã PIN (4–6 chữ số) được băm bằng `SHA-256` kèm salt ngẫu nhiên 16 byte và lưu cục bộ (`android:allowBackup="false"` để không sao lưu PIN hay token ra ngoài).
-- **Quên mã PIN**: không có cơ chế khôi phục trực tuyến; phụ huynh phải vào Cài đặt hệ thống → Ứng dụng → BearTime → **Xóa dữ liệu ứng dụng** (sẽ mất lịch sử học, sổ câu sai và cấu hình hiện có).
+- **Quên mã PIN**: không có cơ chế khôi phục trực tuyến; phụ huynh phải vào Cài đặt hệ thống → Ứng dụng → BearTime → **Xóa dữ liệu ứng dụng** (sẽ mất lịch sử học, sổ câu sai và cấu hình hiện có). Nếu đang bật **Khóa gỡ cài đặt**, trước hết phải khởi động máy vào chế độ an toàn và tắt BearTime trong mục Ứng dụng quản trị thiết bị.
 
 ## Hướng dẫn tạo bot Telegram bằng BotFather
 
