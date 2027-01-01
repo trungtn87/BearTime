@@ -29,9 +29,21 @@ class MainActivity : FlutterActivity() {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
         parentHandler?.detach()
-        parentHandler = ParentMethodHandler(applicationContext).also {
+        parentHandler = ParentMethodHandler(
+            context = applicationContext,
+            activityProvider = { this },
+        ).also {
             it.register(flutterEngine.dartExecutor.binaryMessenger)
         }
+    }
+
+    @Deprecated("Overrides FlutterActivity.onActivityResult for SAF document picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (parentHandler?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun getInitialRoute(): String {

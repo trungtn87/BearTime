@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../database/beartime_database.dart';
 import 'learning_unit.dart';
+import 'lesson_zip_validator.dart';
 
 /// Mô tả một gói bài học zip có sẵn trong bundle hoặc nguồn test.
 class LessonPackageAsset {
@@ -79,11 +81,52 @@ class LessonImportReport {
   bool get hasLessons => totalUnitsInDb > 0 && totalItemsInDb > 0;
 }
 
-/// Giải nén gói `gs1.zip`..`gs5.zip` vào thư mục cục bộ của app và nạp SQLite.
+/// Thông tin xem trước trước khi phụ huynh xác nhận nhập gói `.zip` thủ công.
+class ManualImportPreview {
+  const ManualImportPreview({
+    required this.validated,
+    required this.addedUnitCount,
+    required this.updatedUnitCount,
+  });
+
+  final ValidatedLessonZip validated;
+  final int addedUnitCount;
+  final int updatedUnitCount;
+
+  int get grade => validated.grade;
+  int get totalItemCount => validated.totalItemCount;
+  String get fingerprint => validated.fingerprint;
+
+  String get summaryText =>
+      'Lớp $grade: thêm $addedUnitCount Unit, '
+      'cập nhật $updatedUnitCount Unit, $totalItemCount từ';
+}
+
+/// Kết quả sau khi nhập xong gói `.zip` thủ công.
+class ManualImportResult {
+  const ManualImportResult({
+    required this.packageId,
+    required this.grade,
+    required this.addedUnitCount,
+    required this.updatedUnitCount,
+    required this.totalItemCount,
+    required this.extractedDirPath,
+  });
+
+  final String packageId;
+  final int grade;
+  final int addedUnitCount;
+  final int updatedUnitCount;
+  final int totalItemCount;
+  final String extractedDirPath;
+}
+
+/// Giải nén gói `gs1.zip`..`gs5.zip` (nhúng sẵn hoặc nhập tay) vào thư mục cục bộ và nạp SQLite.
 ///
 /// Đảm bảo:
 /// - Nạp lại an toàn nếu lần trước bị dở dang (chưa ghi dấu hoàn tất trong `app_config`).
 /// - Không nạp trùng nếu gói đã nạp xong cùng dấu vân tay nội dung.
+/// - Không ghi đè hoặc xóa các Unit nhập tay (`package_id` bắt đầu bằng `import_`).
 /// - Không xóa lịch sử ôn tập `review_state` khi nạp lại.
 class LessonPackageImporter {
   LessonPackageImporter({
@@ -94,11 +137,14 @@ class LessonPackageImporter {
   }) : _now = now ?? DateTime.now;
 
   static const _configPrefix = 'pkg_imported_';
+  static const manualPackagePrefix = 'import_';
 
   final BearTimeDatabase _database;
   final LessonAssetSource _assetSource;
   final Directory _storageRoot;
   final DateTime Function() _now;
+
+  Directory get storageRoot => _storageRoot;
 
   Future<LessonImportReport> importAllIfNeeded() async {
     final packages = await _assetSource.listPackages();
@@ -138,6 +184,209 @@ class LessonPackageImporter {
     );
   }
 
+  /// Kiểm tra gói `.zip` từ file trên đĩa (ngoài luồng UI) và trả về thông tin xem trước.
+  Future<ManualImportPreview> previewManualZipFile(
+    String filePath, {
+    bool runInIsolate = true,
+  }) async {
+    final file = File(filePath);
+    if (!await file.exists()) {
+      throw const LessonImportException('Không tìm thấy file zip đã chọn.');
+    }
+    final stat = await file.stat();
+    if (stat.size > LessonZipValidator.maxZipBytes) {
+      throw const LessonImportException('File zip vượt quá giới hạn 100 MB.');
+    }
+    final bytes = await file.readAsBytes();
+    return previewManualZipBytes(bytes, runInIsolate: runInIsolate);
+  }
+
+  /// Kiểm tra gói `.zip` từ mảng byte (ngoài luồng UI) và tính số Unit thêm mới / cập nhật.
+  Future<ManualImportPreview> previewManualZipBytes(
+    Uint8List zipBytes, {
+    bool runInIsolate = true,
+  }) async {
+    final validated = runInIsolate
+        ? await Isolate.run(() => LessonZipValidator.validateAndParse(zipBytes))
+        : LessonZipValidator.validateAndParse(zipBytes);
+
+    final existingRows = await _database.db.query(
+      BearTimeDatabase.tableUnits,
+      columns: ['id'],
+    );
+    final existingIds = {for (final row in existingRows) row['id']! as String};
+
+    var added = 0;
+    var updated = 0;
+    for (final unit in validated.units) {
+      if (existingIds.contains(unit.id)) {
+        updated += 1;
+      } else {
+        added += 1;
+      }
+    }
+
+    return ManualImportPreview(
+      validated: validated,
+      addedUnitCount: added,
+      updatedUnitCount: updated,
+    );
+  }
+
+  /// Giải nén gói đã kiểm tra vào `lessons/imported/<dấu vân tay>/` (ngoài luồng UI),
+  /// ghi SQLite theo từng Unit trong một transaction, xóa thư mục dở nếu lỗi
+  /// và dọn các thư mục nhập cũ không còn từ nào trỏ tới.
+  Future<ManualImportResult> commitManualImport(
+    ManualImportPreview preview, {
+    void Function(double progress, String status)? onProgress,
+    bool runInIsolate = true,
+  }) async {
+    final validated = preview.validated;
+    final fingerprint = validated.fingerprint;
+    final packageId = '$manualPackagePrefix$fingerprint';
+    final importedRoot = Directory(p.join(_storageRoot.path, 'imported'));
+    final targetDir = Directory(p.join(importedRoot.path, fingerprint));
+    final existedBefore = await targetDir.exists();
+
+    onProgress?.call(0.2, 'Đang giải nén file âm thanh...');
+
+    try {
+      final extractArgs = (
+        targetDirPath: targetDir.path,
+        unitsJsonBytes: validated.unitsJsonBytes,
+        audioBytesByFileName: validated.audioBytesByFileName,
+      );
+      if (runInIsolate) {
+        await Isolate.run(() => _extractManualFilesSync(extractArgs));
+      } else {
+        _extractManualFilesSync(extractArgs);
+      }
+
+      onProgress?.call(0.7, 'Đang lưu bài học vào cơ sở dữ liệu...');
+
+      await _database.db.transaction((txn) async {
+        for (
+          var unitIndex = 0;
+          unitIndex < validated.units.length;
+          unitIndex++
+        ) {
+          final unit = validated.units[unitIndex];
+
+          // Chỉ xóa item cũ của đúng Unit này để thay trọn nội dung, giữ nguyên mọi Unit khác.
+          await txn.delete(
+            BearTimeDatabase.tableLearningItems,
+            where: 'unit_id = ?',
+            whereArgs: [unit.id],
+          );
+
+          await txn.insert(BearTimeDatabase.tableUnits, {
+            'id': unit.id,
+            'grade': unit.grade,
+            'book_name': unit.bookName,
+            'unit_number': unit.unitNumber,
+            'title': unit.title,
+            'sort_order': unit.unitNumber,
+            'package_id': packageId,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+          for (var itemIndex = 0; itemIndex < unit.items.length; itemIndex++) {
+            final item = unit.items[itemIndex];
+            final localAudioPath = p.join(
+              targetDir.path,
+              'audio',
+              item.audioFile,
+            );
+            await txn.insert(BearTimeDatabase.tableLearningItems, {
+              'id': item.id,
+              'unit_id': unit.id,
+              'grade': unit.grade,
+              'item_type': item.itemType,
+              'en_text': item.enText,
+              'vi_meaning': item.viMeaning,
+              'audio_file': item.audioFile,
+              'audio_path': localAudioPath,
+              'lesson_number': item.lessonNumber,
+              'phonetic': item.phonetic,
+              'example_en': item.exampleEn,
+              'example_vi': item.exampleVi,
+              'blank_word': item.blankWord,
+              'sort_order': itemIndex,
+            }, conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        }
+      });
+
+      onProgress?.call(0.9, 'Đang dọn thư mục cũ...');
+      await _cleanupUnusedImportedDirectories(importedRoot);
+      onProgress?.call(1.0, 'Hoàn tất nhập gói bài học.');
+
+      return ManualImportResult(
+        packageId: packageId,
+        grade: validated.grade,
+        addedUnitCount: preview.addedUnitCount,
+        updatedUnitCount: preview.updatedUnitCount,
+        totalItemCount: validated.totalItemCount,
+        extractedDirPath: targetDir.path,
+      );
+    } catch (_) {
+      // Hỏng giữa chừng -> xóa thư mục dở nếu là thư mục mới tạo.
+      if (!existedBefore && await targetDir.exists()) {
+        try {
+          await targetDir.delete(recursive: true);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+  }
+
+  static void _extractManualFilesSync(
+    ({
+      String targetDirPath,
+      Uint8List unitsJsonBytes,
+      Map<String, Uint8List> audioBytesByFileName,
+    })
+    args,
+  ) {
+    final targetDir = Directory(args.targetDirPath);
+    final audioDir = Directory(p.join(args.targetDirPath, 'audio'));
+    targetDir.createSync(recursive: true);
+    audioDir.createSync(recursive: true);
+
+    File(p.join(args.targetDirPath, 'units.json'))
+        .writeAsBytesSync(args.unitsJsonBytes, flush: true);
+    for (final entry in args.audioBytesByFileName.entries) {
+      File(p.join(audioDir.path, entry.key))
+          .writeAsBytesSync(entry.value, flush: true);
+    }
+  }
+
+  Future<void> _cleanupUnusedImportedDirectories(Directory importedRoot) async {
+    if (!await importedRoot.exists()) return;
+    final rows = await _database.db.rawQuery(
+      'SELECT DISTINCT audio_path FROM ${BearTimeDatabase.tableLearningItems} '
+      'WHERE audio_path IS NOT NULL',
+    );
+    final referencedPaths = [
+      for (final row in rows) p.normalize(row['audio_path']! as String),
+    ];
+
+    final children = await importedRoot.list().toList();
+    for (final entity in children) {
+      if (entity is! Directory) continue;
+      final normalizedDir = p.normalize(entity.path);
+      final stillReferenced = referencedPaths.any(
+        (audioPath) => p.isWithin(normalizedDir, audioPath),
+      );
+      if (!stillReferenced) {
+        try {
+          await entity.delete(recursive: true);
+        } catch (_) {
+          // Bỏ qua lỗi xóa file phụ để không làm hỏng kết quả nhập đã hoàn tất.
+        }
+      }
+    }
+  }
+
   Future<bool> _importPackageIfNeeded(LessonPackageAsset pkg) async {
     final zipBytes = await _assetSource.loadPackageBytes(pkg.assetPath);
     final fingerprint = computeFingerprint(zipBytes);
@@ -145,8 +394,8 @@ class LessonPackageImporter {
     final packageDir = Directory(p.join(_storageRoot.path, pkg.packageId));
 
     final existingMarker = await _database.getConfig(configKey);
-    if (existingMarker == fingerprint && await packageDir.exists()) {
-      final existingUnits =
+    if (existingMarker == fingerprint) {
+      final existingBundledUnits =
           Sqflite.firstIntValue(
             await _database.db.rawQuery(
               'SELECT COUNT(*) FROM ${BearTimeDatabase.tableUnits} '
@@ -155,7 +404,11 @@ class LessonPackageImporter {
             ),
           ) ??
           0;
-      if (existingUnits > 0) {
+      // Nếu gói nhúng đã nạp xong trước đó:
+      // - Còn Unit thuộc gói nhúng và thư mục vẫn còn -> bỏ qua.
+      // - Không còn Unit nào thuộc gói nhúng (đã bị thay hết bằng gói nhập tay) -> cũng bỏ qua,
+      //   không nạp lại gói nhúng ở mỗi lần mở app.
+      if (existingBundledUnits == 0 || await packageDir.exists()) {
         return false;
       }
     }
@@ -207,12 +460,27 @@ class LessonPackageImporter {
 
     final nowMs = _now().millisecondsSinceEpoch;
     await _database.db.transaction((txn) async {
-      final newUnitIds = <String>{};
-      final newItemIds = <String>{};
+      // Đọc danh sách các Unit đã nhập tay (`package_id LIKE 'import_%'`) để BỎ QUA hoàn toàn.
+      final manualUnitRows = await txn.query(
+        BearTimeDatabase.tableUnits,
+        columns: ['id'],
+        where: 'package_id LIKE ?',
+        whereArgs: ['$manualPackagePrefix%'],
+      );
+      final manualUnitIds = {
+        for (final row in manualUnitRows) row['id']! as String,
+      };
+
+      final newBundledUnitIds = <String>{};
+      final newBundledItemIds = <String>{};
 
       for (var unitIndex = 0; unitIndex < units.length; unitIndex++) {
         final unit = units[unitIndex];
-        newUnitIds.add(unit.id);
+        if (manualUnitIds.contains(unit.id)) {
+          // Bỏ qua Unit đã nhập tay để lần mở app sau không ghi đè hoặc xóa chúng.
+          continue;
+        }
+        newBundledUnitIds.add(unit.id);
         await txn.insert(BearTimeDatabase.tableUnits, {
           'id': unit.id,
           'grade': unit.grade,
@@ -225,7 +493,7 @@ class LessonPackageImporter {
 
         for (var itemIndex = 0; itemIndex < unit.items.length; itemIndex++) {
           final item = unit.items[itemIndex];
-          newItemIds.add(item.id);
+          newBundledItemIds.add(item.id);
           final localAudioPath =
               extractedAudioByName[item.audioFile] ??
               p.join(packageDir.path, 'audio', item.audioFile);
@@ -249,17 +517,17 @@ class LessonPackageImporter {
         }
       }
 
-      // Dọn các bản ghi cũ không còn trong gói mới (nếu gói được cập nhật),
-      // nhưng giữ nguyên bảng review_state và lịch sử học.
+      // Dọn các bản ghi cũ thuộc đúng gói nhúng này không còn trong gói mới,
+      // không bao giờ chạm tới Unit nhập tay (`import_%`) và giữ nguyên `review_state`.
       final existingUnitRows = await txn.query(
         BearTimeDatabase.tableUnits,
         columns: ['id'],
-        where: 'package_id = ?',
-        whereArgs: [pkg.packageId],
+        where: 'package_id = ? AND package_id NOT LIKE ?',
+        whereArgs: [pkg.packageId, '$manualPackagePrefix%'],
       );
       for (final row in existingUnitRows) {
         final unitId = row['id'] as String;
-        if (!newUnitIds.contains(unitId)) {
+        if (!newBundledUnitIds.contains(unitId)) {
           await txn.delete(
             BearTimeDatabase.tableUnits,
             where: 'id = ?',
@@ -268,19 +536,19 @@ class LessonPackageImporter {
         }
       }
 
-      if (newUnitIds.isNotEmpty) {
+      if (newBundledUnitIds.isNotEmpty) {
         final existingItemRows = await txn.rawQuery(
           '''
           SELECT li.id
           FROM ${BearTimeDatabase.tableLearningItems} li
           INNER JOIN ${BearTimeDatabase.tableUnits} u ON li.unit_id = u.id
-          WHERE u.package_id = ?
+          WHERE u.package_id = ? AND u.package_id NOT LIKE ?
           ''',
-          [pkg.packageId],
+          [pkg.packageId, '$manualPackagePrefix%'],
         );
         for (final row in existingItemRows) {
           final itemId = row['id'] as String;
-          if (!newItemIds.contains(itemId)) {
+          if (!newBundledItemIds.contains(itemId)) {
             await txn.delete(
               BearTimeDatabase.tableLearningItems,
               where: 'id = ?',
@@ -301,12 +569,6 @@ class LessonPackageImporter {
   }
 
   /// Dấu vân tay nhanh (FNV-1a 32-bit + độ dài) để phát hiện gói đã nạp hay thay đổi.
-  static String computeFingerprint(List<int> bytes) {
-    var hash = 0x811c9dc5;
-    for (final b in bytes) {
-      hash ^= b & 0xff;
-      hash = (hash * 0x01000193) & 0xffffffff;
-    }
-    return '${bytes.length}_${hash.toRadixString(16).padLeft(8, '0')}';
-  }
+  static String computeFingerprint(List<int> bytes) =>
+      LessonZipValidator.computeFingerprint(bytes);
 }

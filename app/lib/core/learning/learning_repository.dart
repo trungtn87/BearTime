@@ -248,6 +248,31 @@ class LearningRepository {
     _initialized = true;
   }
 
+  Directory get lessonsStorageRoot => _importer.storageRoot;
+
+  Future<ManualImportPreview> previewManualZipFile(
+    String filePath, {
+    bool runInIsolate = true,
+  }) async {
+    await _ensureInitialized();
+    return _importer.previewManualZipFile(filePath, runInIsolate: runInIsolate);
+  }
+
+  Future<ManualImportResult> commitManualImport(
+    ManualImportPreview preview, {
+    void Function(double progress, String status)? onProgress,
+    bool runInIsolate = true,
+  }) async {
+    await _ensureInitialized();
+    final result = await _importer.commitManualImport(
+      preview,
+      onProgress: onProgress,
+      runInIsolate: runInIsolate,
+    );
+    await _reloadCatalogFromDb();
+    return result;
+  }
+
   List<LearningUnit> get allUnits => _units;
 
   List<LearningItem> get allItems => _allItems;

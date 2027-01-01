@@ -13,6 +13,11 @@ class FakeParentBridge implements ParentBridge {
   DateTime? _lockedUntil;
   int lockSessionCalls = 0;
   bool unlocked = false;
+  int beginFilePickCalls = 0;
+  int endFilePickCalls = 0;
+  bool nextEndFilePickExpired = false;
+  String? nextPickedZipPath;
+  void Function()? onPickFile;
 
   bool get isPinSet => _pin != null;
 
@@ -133,5 +138,52 @@ class FakeParentBridge implements ParentBridge {
   Future<void> lockParentSession() async {
     lockSessionCalls += 1;
     unlocked = false;
+  }
+
+  @override
+  Future<FilePickSessionInfo> beginFilePick() async {
+    if (!unlocked) {
+      throw PlatformException(
+        code: 'FORBIDDEN',
+        message: 'Khu vực phụ huynh chưa mở khóa.',
+      );
+    }
+    beginFilePickCalls += 1;
+    return const FilePickSessionInfo(
+      allowed: true,
+      packageName: 'com.android.documentsui',
+      ttlMs: 180000,
+    );
+  }
+
+  @override
+  Future<bool> endFilePick() async {
+    endFilePickCalls += 1;
+    final expired = nextEndFilePickExpired;
+    if (expired) {
+      unlocked = false;
+    }
+    return expired;
+  }
+
+  @override
+  Future<FilePickActiveStatus> isFilePickActive() async {
+    return FilePickActiveStatus(
+      active: !nextEndFilePickExpired,
+      expired: nextEndFilePickExpired,
+      remainingMs: nextEndFilePickExpired ? 0 : 120000,
+    );
+  }
+
+  @override
+  Future<String?> pickZipFile() async {
+    if (!unlocked) {
+      throw PlatformException(
+        code: 'FORBIDDEN',
+        message: 'Khu vực phụ huynh chưa mở khóa.',
+      );
+    }
+    onPickFile?.call();
+    return nextPickedZipPath;
   }
 }

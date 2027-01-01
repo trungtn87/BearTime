@@ -4,12 +4,14 @@ import 'dart:math';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/content/lesson_zip_downloader.dart';
 import '../../core/guard/guard_bridge.dart';
 import '../../core/guard/guard_state.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
 import 'unit_management_section.dart';
+import 'zip_import_section.dart';
 
 /// Khu vực phụ huynh được bảo vệ trực tiếp bằng mã PIN.
 ///
@@ -22,6 +24,7 @@ class ParentScreen extends StatefulWidget {
     required this.parent,
     this.repository,
     this.repositoryLoader,
+    this.zipDownloader,
     this.now,
     this.random,
   });
@@ -30,6 +33,7 @@ class ParentScreen extends StatefulWidget {
   final ParentBridge parent;
   final LearningRepository? repository;
   final Future<LearningRepository> Function()? repositoryLoader;
+  final LessonZipDownloader? zipDownloader;
   final DateTime Function()? now;
   final Random? random;
 
@@ -66,10 +70,11 @@ class _ParentScreenState extends State<ParentScreen>
   bool _changePinIsError = false;
 
   Timer? _lockoutTimer;
+  Timer? _filePickExpiryTimer;
   int _lockoutDisplaySeconds = 0;
 
-  // Sẽ mở rộng ở Mục 4 khi mở trình chọn file hệ thống.
-  final bool _isPickingFile = false;
+  // Ngoại lệ duy nhất cho khóa khi xuống nền: đang mở trình chọn file (tối đa 3 phút).
+  bool _isPickingFile = false;
 
   static final _pinDigitsRegex = RegExp(r'^[0-9]{4,6}$');
 
@@ -84,6 +89,7 @@ class _ParentScreenState extends State<ParentScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _lockoutTimer?.cancel();
+    _filePickExpiryTimer?.cancel();
     _pinCreateController.dispose();
     _pinConfirmController.dispose();
     _pinVerifyController.dispose();
@@ -101,8 +107,49 @@ class _ParentScreenState extends State<ParentScreen>
       if (!_isPickingFile) {
         _lockImmediately();
       }
-    } else if (state == AppLifecycleState.resumed && !_unlocked) {
-      unawaited(_loadPinStatus());
+    } else if (state == AppLifecycleState.resumed) {
+      if (_isPickingFile) {
+        unawaited(_checkFilePickNotExpired());
+      } else if (!_unlocked) {
+        unawaited(_loadPinStatus());
+      }
+    }
+  }
+
+  Future<void> _checkFilePickNotExpired() async {
+    try {
+      final status = await widget.parent.isFilePickActive();
+      if (status.expired) {
+        _isPickingFile = false;
+        _filePickExpiryTimer?.cancel();
+        _lockImmediately();
+      }
+    } catch (_) {}
+  }
+
+  Future<String?> _pickZipFileWithExemption() async {
+    if (!_unlocked) return null;
+    final info = await widget.parent.beginFilePick();
+    _isPickingFile = true;
+    _filePickExpiryTimer?.cancel();
+    _filePickExpiryTimer = Timer(Duration(milliseconds: info.ttlMs), () {
+      _isPickingFile = false;
+      _lockImmediately();
+    });
+
+    try {
+      return await widget.parent.pickZipFile();
+    } finally {
+      _filePickExpiryTimer?.cancel();
+      _filePickExpiryTimer = null;
+      _isPickingFile = false;
+      var expired = false;
+      try {
+        expired = await widget.parent.endFilePick();
+      } catch (_) {}
+      if (expired) {
+        _lockImmediately();
+      }
     }
   }
 
@@ -828,6 +875,18 @@ class _ParentScreenState extends State<ParentScreen>
         UnitManagementSection(
           repository: _repository ?? widget.repository,
           refreshVersion: _catalogRefreshVersion,
+        ),
+        const SizedBox(height: 16),
+        ZipImportSection(
+          repository: _repository ?? widget.repository,
+          pickZipFileWithExemption: _pickZipFileWithExemption,
+          downloader: widget.zipDownloader,
+          onImportCommitted: () {
+            if (!mounted) return;
+            setState(() {
+              _catalogRefreshVersion += 1;
+            });
+          },
         ),
         const SizedBox(height: 16),
         Card(

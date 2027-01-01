@@ -45,6 +45,44 @@ class PinChangeResult {
   final PinStatus status;
 }
 
+class FilePickSessionInfo {
+  const FilePickSessionInfo({
+    required this.allowed,
+    required this.packageName,
+    required this.ttlMs,
+  });
+
+  factory FilePickSessionInfo.fromMap(Map<Object?, Object?> map) =>
+      FilePickSessionInfo(
+        allowed: (map['allowed'] as bool?) ?? false,
+        packageName: (map['packageName'] as String?) ?? '',
+        ttlMs: ((map['ttlMs'] as num?) ?? 180000).toInt(),
+      );
+
+  final bool allowed;
+  final String packageName;
+  final int ttlMs;
+}
+
+class FilePickActiveStatus {
+  const FilePickActiveStatus({
+    required this.active,
+    required this.expired,
+    required this.remainingMs,
+  });
+
+  factory FilePickActiveStatus.fromMap(Map<Object?, Object?> map) =>
+      FilePickActiveStatus(
+        active: (map['active'] as bool?) ?? false,
+        expired: (map['expired'] as bool?) ?? false,
+        remainingMs: ((map['remainingMs'] as num?) ?? 0).toInt(),
+      );
+
+  final bool active;
+  final bool expired;
+  final int remainingMs;
+}
+
 /// Cổng giao tiếp giữa Flutter và Kotlin cho khu vực phụ huynh (`vn.kidguard/parent`).
 abstract interface class ParentBridge {
   Future<PinStatus> getPinStatus();
@@ -59,6 +97,16 @@ abstract interface class ParentBridge {
   });
 
   Future<void> lockParentSession();
+
+  Future<FilePickSessionInfo> beginFilePick();
+
+  /// Kết thúc miễn trừ trình chọn file; trả `true` nếu phiên miễn trừ đã hết hạn 3 phút.
+  Future<bool> endFilePick();
+
+  Future<FilePickActiveStatus> isFilePickActive();
+
+  /// Mở trình chọn file `ACTION_OPEN_DOCUMENT` và trả về đường dẫn file `.zip` tạm (hoặc `null` nếu hủy).
+  Future<String?> pickZipFile();
 }
 
 class ChannelParentBridge implements ParentBridge {
@@ -104,5 +152,32 @@ class ChannelParentBridge implements ParentBridge {
   @override
   Future<void> lockParentSession() async {
     await _channel.invokeMethod<Object?>('lockParentSession');
+  }
+
+  @override
+  Future<FilePickSessionInfo> beginFilePick() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'beginFilePick',
+    );
+    return FilePickSessionInfo.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<bool> endFilePick() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>('endFilePick');
+    return (map?['expired'] as bool?) ?? false;
+  }
+
+  @override
+  Future<FilePickActiveStatus> isFilePickActive() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'isFilePickActive',
+    );
+    return FilePickActiveStatus.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<String?> pickZipFile() async {
+    return _channel.invokeMethod<String>('pickZipFile');
   }
 }
