@@ -11,6 +11,7 @@ import '../../core/learning/learning_repository.dart';
 import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
 import 'telegram_settings_section.dart';
+import 'uninstall_guard_section.dart';
 import 'unit_management_section.dart';
 import 'zip_import_section.dart';
 
@@ -906,6 +907,8 @@ class _ParentScreenState extends State<ParentScreen>
           ),
           const SizedBox(height: 16),
           TelegramSettingsSection(parent: widget.parent),
+          const SizedBox(height: 16),
+          UninstallGuardSection(parent: widget.parent),
           const SizedBox(height: 16),
           Card(
             child: Padding(

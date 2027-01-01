@@ -11,6 +11,9 @@ import android.os.SystemClock
 import com.trungtn87.beartime.guard.ExemptPackagesResolver
 import com.trungtn87.beartime.guard.GuardClockPolicy
 import com.trungtn87.beartime.telegram.RecordedSessionInput
+import com.trungtn87.beartime.telegram.SecurityAlertPolicy
+import com.trungtn87.beartime.telegram.SecurityAlerts
+import com.trungtn87.beartime.telegram.SecurityEvent
 import com.trungtn87.beartime.telegram.TelegramHttpApiClient
 import com.trungtn87.beartime.telegram.TelegramMessageFormatter
 import com.trungtn87.beartime.telegram.TelegramSanitizer
@@ -18,6 +21,7 @@ import com.trungtn87.beartime.telegram.TelegramSendOutcome
 import com.trungtn87.beartime.telegram.TelegramStore
 import com.trungtn87.beartime.telegram.TelegramUpdatesOutcome
 import com.trungtn87.beartime.telegram.TelegramWorkScheduler
+import com.trungtn87.beartime.uninstall.UninstallGuard
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -113,6 +117,7 @@ class ParentMethodHandler(
                     result.error("INVALID_PIN", "Thiếu mã PIN.", null)
                     return
                 }
+                val before = pinStore.getPinStatus()
                 val res = pinStore.verifyPin(pin)
                 if (res.errorCode != null) {
                     result.error(res.errorCode, res.errorMessage ?: "Mã PIN không hợp lệ.", null)
@@ -120,6 +125,10 @@ class ParentMethodHandler(
                     if (res.verified) {
                         parentSessionUnlocked = true
                     }
+                    SecurityAlerts.report(
+                        appContext,
+                        SecurityAlertPolicy.eventForCheck(before, res.status, res.verified),
+                    )
                     result.success(res.toMap())
                 }
             }
@@ -130,10 +139,19 @@ class ParentMethodHandler(
                     result.error("INVALID_PIN", "Thiếu mã PIN cũ hoặc mã PIN mới.", null)
                     return
                 }
+                val before = pinStore.getPinStatus()
                 val res = pinStore.changePin(oldPin, newPin)
                 if (res.errorCode != null) {
                     result.error(res.errorCode, res.errorMessage ?: "Không thể đổi mã PIN.", null)
                 } else {
+                    SecurityAlerts.report(
+                        appContext,
+                        if (res.changed) {
+                            SecurityEvent.PinChanged
+                        } else {
+                            SecurityAlertPolicy.eventForCheck(before, res.status, matched = false)
+                        },
+                    )
                     result.success(res.toMap())
                 }
             }
@@ -217,6 +235,35 @@ class ParentMethodHandler(
                     result.error("PICK_FAILED", "Không mở được trình chọn file.", null)
                 }
             }
+            "getUninstallGuardStatus" -> {
+                result.success(uninstallGuardStatus())
+            }
+            "enableUninstallGuard" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val activity = activityProvider()
+                if (activity == null) {
+                    result.error("NO_ACTIVITY", "Không mở được Cài đặt lúc này.", null)
+                    return
+                }
+                UninstallGuard.allowTemporarily()
+                try {
+                    activity.startActivity(UninstallGuard.enableIntent(appContext))
+                    result.success(null)
+                } catch (_: RuntimeException) {
+                    result.error("ADMIN_UNAVAILABLE", "Máy này không mở được trang bật bảo vệ.", null)
+                }
+            }
+            "disableUninstallGuard" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                UninstallGuard.disableByParent(appContext)
+                result.success(null)
+            }
             "getTelegramConfig" -> {
                 if (!parentSessionUnlocked) {
                     result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
@@ -233,12 +280,16 @@ class ParentMethodHandler(
                 val chatIdArg = call.argument<String>("chatId")
                 val afterSessionArg = call.argument<Boolean>("sendAfterSession")
                 val dailySummaryArg = call.argument<Boolean>("sendDailySummary")
+                val alertWrongPinArg = call.argument<Boolean>("alertWrongPin")
+                val notifyParentLoginArg = call.argument<Boolean>("notifyParentLogin")
                 val resumePausedArg = call.argument<Boolean>("resumePaused") ?: true
                 val updated = telegramStore.saveConfig(
                     botToken = tokenArg,
                     chatId = chatIdArg,
                     sendAfterSession = afterSessionArg,
                     sendDailySummary = dailySummaryArg,
+                    alertWrongPin = alertWrongPinArg,
+                    notifyParentLogin = notifyParentLoginArg,
                     resumePaused = resumePausedArg,
                 )
                 TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(appContext)
@@ -395,6 +446,12 @@ class ParentMethodHandler(
             else -> result.notImplemented()
         }
     }
+
+    private fun uninstallGuardStatus(): Map<String, Any> = mapOf(
+        // removeActiveAdmin chạy bất đồng bộ, nên vừa tắt xong quyền có thể vẫn còn hiện là bật.
+        "active" to (UninstallGuard.isWanted(appContext) && UninstallGuard.isAdminActive(appContext)),
+        "wanted" to UninstallGuard.isWanted(appContext),
+    )
 
     private fun copyUriToTempZip(uri: Uri, result: MethodChannel.Result) {
         ioExecutor.execute {
