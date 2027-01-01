@@ -5,9 +5,16 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeParseException
 
+data class DailyWalletTotals(
+    val guardDay: String,
+    val earnedSeconds: Int,
+    val usedSeconds: Int,
+)
+
 data class GuardWalletSnapshot(
     val state: GuardState,
     val remainderMillis: Long,
+    val archivedDay: DailyWalletTotals? = null,
 )
 
 /**
@@ -69,6 +76,11 @@ object GuardClockPolicy {
             return snapshot to false
         }
 
+        val archived = DailyWalletTotals(
+            guardDay = previousDay,
+            earnedSeconds = snapshot.state.earnedTodaySeconds,
+            usedSeconds = snapshot.state.usedTodaySeconds,
+        )
         val resetState = GuardState(
             remainingSeconds = 0,
             earnedTodaySeconds = 0,
@@ -76,7 +88,11 @@ object GuardClockPolicy {
             isForceLocked = snapshot.state.isForceLocked,
             lastResetDate = currentDay,
         )
-        return GuardWalletSnapshot(state = resetState, remainderMillis = 0L) to true
+        return GuardWalletSnapshot(
+            state = resetState,
+            remainderMillis = 0L,
+            archivedDay = archived,
+        ) to true
     }
 
     /**
@@ -119,6 +135,7 @@ object GuardClockPolicy {
                 usedTodaySeconds = newUsed,
             ),
             remainderMillis = newRemainder,
+            archivedDay = snapshot.archivedDay,
         )
         return updated to deducted
     }

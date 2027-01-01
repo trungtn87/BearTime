@@ -10,6 +10,7 @@ import '../../core/guard/guard_bridge.dart';
 import '../../core/guard/guard_state.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/learning/quiz_generator.dart';
+import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
 import 'quiz_session_screen.dart';
 
@@ -18,6 +19,7 @@ class QuizScreen extends StatefulWidget {
   const QuizScreen({
     super.key,
     required this.guard,
+    this.parent,
     this.repository,
     this.repositoryLoader,
     this.audioPlayer,
@@ -26,6 +28,7 @@ class QuizScreen extends StatefulWidget {
   });
 
   final GuardBridge guard;
+  final ParentBridge? parent;
   final LearningRepository? repository;
   final Future<LearningRepository> Function()? repositoryLoader;
   final LessonAudioPlayer? audioPlayer;
@@ -165,6 +168,7 @@ class _QuizScreenState extends State<QuizScreen> {
             sessionId: sessionId,
             repository: repo,
             guard: widget.guard,
+            parent: widget.parent,
             audioPlayer: _audioPlayer,
             now: widget.now,
           ),

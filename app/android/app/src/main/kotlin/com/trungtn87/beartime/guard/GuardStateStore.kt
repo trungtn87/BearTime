@@ -38,26 +38,51 @@ internal interface GuardStorageBackend {
 private class SharedPrefsGuardBackend(
     private val prefs: SharedPreferences,
 ) : GuardStorageBackend {
-    override fun read(): GuardWalletSnapshot = GuardWalletSnapshot(
-        state = GuardState(
-            remainingSeconds = prefs.getInt(KEY_REMAINING_SECONDS, 0).coerceAtLeast(0),
-            earnedTodaySeconds = prefs.getInt(KEY_EARNED_TODAY_SECONDS, 0).coerceAtLeast(0),
-            usedTodaySeconds = prefs.getInt(KEY_USED_TODAY_SECONDS, 0).coerceAtLeast(0),
-            isForceLocked = prefs.getBoolean(KEY_IS_FORCE_LOCKED, false),
-            lastResetDate = prefs.getString(KEY_LAST_RESET_DATE, "") ?: "",
-        ),
-        remainderMillis = prefs.getLong(KEY_REMAINDER_MILLIS, 0L).coerceIn(0L, 999L),
-    )
+    override fun read(): GuardWalletSnapshot {
+        val archivedDate = prefs.getString(KEY_ARCHIVED_DAY_DATE, "") ?: ""
+        val archived = if (archivedDate.isNotBlank()) {
+            DailyWalletTotals(
+                guardDay = archivedDate,
+                earnedSeconds = prefs.getInt(KEY_ARCHIVED_DAY_EARNED, 0).coerceAtLeast(0),
+                usedSeconds = prefs.getInt(KEY_ARCHIVED_DAY_USED, 0).coerceAtLeast(0),
+            )
+        } else {
+            null
+        }
+        return GuardWalletSnapshot(
+            state = GuardState(
+                remainingSeconds = prefs.getInt(KEY_REMAINING_SECONDS, 0).coerceAtLeast(0),
+                earnedTodaySeconds = prefs.getInt(KEY_EARNED_TODAY_SECONDS, 0).coerceAtLeast(0),
+                usedTodaySeconds = prefs.getInt(KEY_USED_TODAY_SECONDS, 0).coerceAtLeast(0),
+                isForceLocked = prefs.getBoolean(KEY_IS_FORCE_LOCKED, false),
+                lastResetDate = prefs.getString(KEY_LAST_RESET_DATE, "") ?: "",
+            ),
+            remainderMillis = prefs.getLong(KEY_REMAINDER_MILLIS, 0L).coerceIn(0L, 999L),
+            archivedDay = archived,
+        )
+    }
 
     override fun writeAtomic(snapshot: GuardWalletSnapshot) {
-        prefs.edit()
+        val editor = prefs.edit()
             .putInt(KEY_REMAINING_SECONDS, snapshot.state.remainingSeconds)
             .putInt(KEY_EARNED_TODAY_SECONDS, snapshot.state.earnedTodaySeconds)
             .putInt(KEY_USED_TODAY_SECONDS, snapshot.state.usedTodaySeconds)
             .putBoolean(KEY_IS_FORCE_LOCKED, snapshot.state.isForceLocked)
             .putString(KEY_LAST_RESET_DATE, snapshot.state.lastResetDate)
             .putLong(KEY_REMAINDER_MILLIS, snapshot.remainderMillis)
-            .commit()
+        val archived = snapshot.archivedDay
+        if (archived != null) {
+            editor
+                .putString(KEY_ARCHIVED_DAY_DATE, archived.guardDay)
+                .putInt(KEY_ARCHIVED_DAY_EARNED, archived.earnedSeconds)
+                .putInt(KEY_ARCHIVED_DAY_USED, archived.usedSeconds)
+        } else {
+            editor
+                .remove(KEY_ARCHIVED_DAY_DATE)
+                .remove(KEY_ARCHIVED_DAY_EARNED)
+                .remove(KEY_ARCHIVED_DAY_USED)
+        }
+        editor.commit()
     }
 
     companion object {
@@ -67,6 +92,9 @@ private class SharedPrefsGuardBackend(
         private const val KEY_IS_FORCE_LOCKED = "isForceLocked"
         private const val KEY_LAST_RESET_DATE = "lastResetDate"
         private const val KEY_REMAINDER_MILLIS = "remainderMillis"
+        private const val KEY_ARCHIVED_DAY_DATE = "archivedDayDate"
+        private const val KEY_ARCHIVED_DAY_EARNED = "archivedDayEarnedSeconds"
+        private const val KEY_ARCHIVED_DAY_USED = "archivedDayUsedSeconds"
     }
 }
 
@@ -113,6 +141,38 @@ class GuardStateStore internal constructor(
         }
         notifyState?.let(::notifyListeners)
         return result
+    }
+
+    /**
+     * Lấy số giây đã kiếm và đã dùng của một ngày logic [guardDay] (kể cả ngày vừa qua sau reset 05:00).
+     */
+    fun getDailyTotals(
+        guardDay: String,
+        nowWallMillis: Long = System.currentTimeMillis(),
+    ): DailyWalletTotals {
+        var notifyState: GuardState? = null
+        val totals = synchronized(lock) {
+            val before = readLocked()
+            val afterReset = ensureResetLocked(nowWallMillis)
+            if (afterReset.state != before.state) {
+                notifyState = afterReset.state
+            }
+            when {
+                guardDay == afterReset.state.lastResetDate -> DailyWalletTotals(
+                    guardDay = guardDay,
+                    earnedSeconds = afterReset.state.earnedTodaySeconds,
+                    usedSeconds = afterReset.state.usedTodaySeconds,
+                )
+                guardDay == afterReset.archivedDay?.guardDay -> afterReset.archivedDay
+                else -> DailyWalletTotals(
+                    guardDay = guardDay,
+                    earnedSeconds = 0,
+                    usedSeconds = 0,
+                )
+            }
+        }
+        notifyState?.let(::notifyListeners)
+        return totals
     }
 
     fun addRewardSeconds(

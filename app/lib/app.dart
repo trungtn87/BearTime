@@ -182,6 +182,7 @@ class _BearTimeAppState extends State<BearTimeApp> {
         Routes.onboarding: (_) => OnboardingScreen(guard: widget.guard),
         Routes.quiz: (_) => QuizScreen(
           guard: widget.guard,
+          parent: _parentBridge,
           repository: widget.learningRepository ?? _sharedRepository,
           repositoryLoader: _getOrCreateRepository,
           audioPlayer: widget.audioPlayer,

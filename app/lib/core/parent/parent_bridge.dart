@@ -83,6 +83,101 @@ class FilePickActiveStatus {
   final int remainingMs;
 }
 
+class TelegramConfigSnapshot {
+  const TelegramConfigSnapshot({
+    this.isConfigured = false,
+    this.hasBotToken = false,
+    this.maskedToken = '',
+    this.chatId = '',
+    this.sendAfterSession = false,
+    this.sendDailySummary = false,
+    this.pausedError = '',
+    this.pendingQueueCount = 0,
+  });
+
+  factory TelegramConfigSnapshot.fromMap(Map<Object?, Object?> map) =>
+      TelegramConfigSnapshot(
+        isConfigured: (map['isConfigured'] as bool?) ?? false,
+        hasBotToken: (map['hasBotToken'] as bool?) ?? false,
+        maskedToken: (map['maskedToken'] as String?) ?? '',
+        chatId: (map['chatId'] as String?) ?? '',
+        sendAfterSession: (map['sendAfterSession'] as bool?) ?? false,
+        sendDailySummary: (map['sendDailySummary'] as bool?) ?? false,
+        pausedError: (map['pausedError'] as String?) ?? '',
+        pendingQueueCount: ((map['pendingQueueCount'] as num?) ?? 0).toInt(),
+      );
+
+  final bool isConfigured;
+  final bool hasBotToken;
+  final String maskedToken;
+  final String chatId;
+  final bool sendAfterSession;
+  final bool sendDailySummary;
+  final String pausedError;
+  final int pendingQueueCount;
+}
+
+class TelegramChatCandidate {
+  const TelegramChatCandidate({
+    required this.chatId,
+    required this.displayName,
+    this.username = '',
+  });
+
+  factory TelegramChatCandidate.fromMap(Map<Object?, Object?> map) =>
+      TelegramChatCandidate(
+        chatId: (map['chatId'] as String?) ?? '',
+        displayName: (map['displayName'] as String?) ?? '',
+        username: (map['username'] as String?) ?? '',
+      );
+
+  final String chatId;
+  final String displayName;
+  final String username;
+}
+
+class SessionReportPayload {
+  const SessionReportPayload({
+    required this.sessionId,
+    required this.lessonTitle,
+    required this.guardDay,
+    required this.totalQuestions,
+    required this.firstTryCorrect,
+    required this.fastGuessCount,
+    required this.wrongWords,
+    required this.passed,
+    required this.creditedSeconds,
+    required this.rewardReason,
+    required this.remainingSeconds,
+  });
+
+  final String sessionId;
+  final String lessonTitle;
+  final String guardDay;
+  final int totalQuestions;
+  final int firstTryCorrect;
+  final int fastGuessCount;
+  final List<String> wrongWords;
+  final bool passed;
+  final int creditedSeconds;
+  final String rewardReason;
+  final int remainingSeconds;
+
+  Map<String, Object?> toMap() => {
+    'sessionId': sessionId,
+    'lessonTitle': lessonTitle,
+    'guardDay': guardDay,
+    'totalQuestions': totalQuestions,
+    'firstTryCorrect': firstTryCorrect,
+    'fastGuessCount': fastGuessCount,
+    'wrongWords': wrongWords,
+    'passed': passed,
+    'creditedSeconds': creditedSeconds,
+    'rewardReason': rewardReason,
+    'remainingSeconds': remainingSeconds,
+  };
+}
+
 /// Cổng giao tiếp giữa Flutter và Kotlin cho khu vực phụ huynh (`vn.kidguard/parent`).
 abstract interface class ParentBridge {
   Future<PinStatus> getPinStatus();
@@ -107,6 +202,26 @@ abstract interface class ParentBridge {
 
   /// Mở trình chọn file `ACTION_OPEN_DOCUMENT` và trả về đường dẫn file `.zip` tạm (hoặc `null` nếu hủy).
   Future<String?> pickZipFile();
+
+  Future<TelegramConfigSnapshot> getTelegramConfig();
+
+  Future<TelegramConfigSnapshot> saveTelegramConfig({
+    String? botToken,
+    String? chatId,
+    bool? sendAfterSession,
+    bool? sendDailySummary,
+  });
+
+  Future<TelegramConfigSnapshot> clearTelegramConfig();
+
+  Future<List<TelegramChatCandidate>> findTelegramChatIds({String? botToken});
+
+  Future<TelegramConfigSnapshot> sendTelegramTest({
+    String? botToken,
+    String? chatId,
+  });
+
+  Future<void> recordSession(SessionReportPayload payload);
 }
 
 class ChannelParentBridge implements ParentBridge {
@@ -179,5 +294,87 @@ class ChannelParentBridge implements ParentBridge {
   @override
   Future<String?> pickZipFile() async {
     return _channel.invokeMethod<String>('pickZipFile');
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> getTelegramConfig() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'getTelegramConfig',
+    );
+    return TelegramConfigSnapshot.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> saveTelegramConfig({
+    String? botToken,
+    String? chatId,
+    bool? sendAfterSession,
+    bool? sendDailySummary,
+  }) async {
+    final args = <String, Object?>{};
+    if (botToken != null && botToken.trim().isNotEmpty) {
+      args['botToken'] = botToken.trim();
+    }
+    if (chatId != null) {
+      args['chatId'] = chatId.trim();
+    }
+    if (sendAfterSession != null) {
+      args['sendAfterSession'] = sendAfterSession;
+    }
+    if (sendDailySummary != null) {
+      args['sendDailySummary'] = sendDailySummary;
+    }
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'saveTelegramConfig',
+      args,
+    );
+    return TelegramConfigSnapshot.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> clearTelegramConfig() async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'clearTelegramConfig',
+    );
+    return TelegramConfigSnapshot.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<List<TelegramChatCandidate>> findTelegramChatIds({
+    String? botToken,
+  }) async {
+    final list = await _channel.invokeListMethod<Object?>(
+      'findTelegramChatIds',
+      {
+        if (botToken != null && botToken.trim().isNotEmpty)
+          'botToken': botToken.trim(),
+      },
+    );
+    if (list == null) return const [];
+    return [
+      for (final item in list)
+        if (item is Map<Object?, Object?>) TelegramChatCandidate.fromMap(item),
+    ];
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> sendTelegramTest({
+    String? botToken,
+    String? chatId,
+  }) async {
+    final map = await _channel.invokeMapMethod<Object?, Object?>(
+      'sendTelegramTest',
+      {
+        if (botToken != null && botToken.trim().isNotEmpty)
+          'botToken': botToken.trim(),
+        if (chatId != null && chatId.trim().isNotEmpty) 'chatId': chatId.trim(),
+      },
+    );
+    return TelegramConfigSnapshot.fromMap(map ?? const {});
+  }
+
+  @override
+  Future<void> recordSession(SessionReportPayload payload) async {
+    await _channel.invokeMethod<Object?>('recordSession', payload.toMap());
   }
 }

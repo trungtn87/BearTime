@@ -19,6 +19,16 @@ class FakeParentBridge implements ParentBridge {
   String? nextPickedZipPath;
   void Function()? onPickFile;
 
+  String _botToken = '';
+  String _chatId = '';
+  bool _sendAfterSession = false;
+  bool _sendDailySummary = false;
+  String pausedTelegramError = '';
+  int pendingTelegramQueue = 0;
+  List<TelegramChatCandidate> fakeChatCandidates = const [];
+  bool recordSessionThrows = false;
+  final recordedSessions = <SessionReportPayload>[];
+
   bool get isPinSet => _pin != null;
 
   void advanceTime(Duration delta) {
@@ -185,5 +195,105 @@ class FakeParentBridge implements ParentBridge {
     }
     onPickFile?.call();
     return nextPickedZipPath;
+  }
+
+  TelegramConfigSnapshot _telegramSnapshot() {
+    final masked = _botToken.isEmpty
+        ? ''
+        : (_botToken.length <= 4
+              ? '••••'
+              : '••••${_botToken.substring(_botToken.length - 4)}');
+    return TelegramConfigSnapshot(
+      isConfigured: _botToken.isNotEmpty && _chatId.isNotEmpty,
+      hasBotToken: _botToken.isNotEmpty,
+      maskedToken: masked,
+      chatId: _chatId,
+      sendAfterSession: _sendAfterSession,
+      sendDailySummary: _sendDailySummary,
+      pausedError: pausedTelegramError,
+      pendingQueueCount: pendingTelegramQueue,
+    );
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> getTelegramConfig() async =>
+      _telegramSnapshot();
+
+  @override
+  Future<TelegramConfigSnapshot> saveTelegramConfig({
+    String? botToken,
+    String? chatId,
+    bool? sendAfterSession,
+    bool? sendDailySummary,
+  }) async {
+    if (botToken != null && botToken.trim().isNotEmpty) {
+      _botToken = botToken.trim();
+      pausedTelegramError = '';
+    }
+    if (chatId != null) {
+      _chatId = chatId.trim();
+      pausedTelegramError = '';
+    }
+    if (sendAfterSession != null) _sendAfterSession = sendAfterSession;
+    if (sendDailySummary != null) _sendDailySummary = sendDailySummary;
+    return _telegramSnapshot();
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> clearTelegramConfig() async {
+    _botToken = '';
+    _chatId = '';
+    _sendAfterSession = false;
+    _sendDailySummary = false;
+    pausedTelegramError = '';
+    pendingTelegramQueue = 0;
+    return _telegramSnapshot();
+  }
+
+  @override
+  Future<List<TelegramChatCandidate>> findTelegramChatIds({
+    String? botToken,
+  }) async {
+    final token = (botToken ?? '').trim().isNotEmpty
+        ? botToken!.trim()
+        : _botToken;
+    if (token.isEmpty) {
+      throw PlatformException(
+        code: 'MISSING_TOKEN',
+        message: 'Vui lòng nhập Bot Token trước.',
+      );
+    }
+    return fakeChatCandidates;
+  }
+
+  @override
+  Future<TelegramConfigSnapshot> sendTelegramTest({
+    String? botToken,
+    String? chatId,
+  }) async {
+    final token = (botToken ?? '').trim().isNotEmpty
+        ? botToken!.trim()
+        : _botToken;
+    final chat = (chatId ?? '').trim().isNotEmpty ? chatId!.trim() : _chatId;
+    if (token.isEmpty || chat.isEmpty) {
+      throw PlatformException(
+        code: 'MISSING_CONFIG',
+        message: 'Vui lòng nhập đủ Bot Token và Chat ID.',
+      );
+    }
+    _botToken = token;
+    _chatId = chat;
+    _sendAfterSession = true;
+    _sendDailySummary = true;
+    pausedTelegramError = '';
+    return _telegramSnapshot();
+  }
+
+  @override
+  Future<void> recordSession(SessionReportPayload payload) async {
+    recordedSessions.add(payload);
+    if (recordSessionThrows) {
+      throw PlatformException(code: 'CHANNEL_ERROR', message: 'Offline');
+    }
   }
 }

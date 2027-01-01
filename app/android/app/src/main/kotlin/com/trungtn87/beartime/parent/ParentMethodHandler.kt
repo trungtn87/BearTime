@@ -9,6 +9,15 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import com.trungtn87.beartime.guard.ExemptPackagesResolver
+import com.trungtn87.beartime.guard.GuardClockPolicy
+import com.trungtn87.beartime.telegram.RecordedSessionInput
+import com.trungtn87.beartime.telegram.TelegramHttpApiClient
+import com.trungtn87.beartime.telegram.TelegramMessageFormatter
+import com.trungtn87.beartime.telegram.TelegramSanitizer
+import com.trungtn87.beartime.telegram.TelegramSendOutcome
+import com.trungtn87.beartime.telegram.TelegramStore
+import com.trungtn87.beartime.telegram.TelegramUpdatesOutcome
+import com.trungtn87.beartime.telegram.TelegramWorkScheduler
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -17,11 +26,14 @@ import java.io.FileOutputStream
 import java.util.concurrent.Executors
 
 /**
- * Kênh `vn.kidguard/parent` xử lý xác thực PIN, miễn trừ tạm trình chọn file và chọn file `.zip`.
+ * Kênh `vn.kidguard/parent` xử lý xác thực PIN, miễn trừ tạm trình chọn file, chọn file `.zip`
+ * và cấu hình/ghi nhận báo cáo Telegram.
  */
 class ParentMethodHandler(
     context: Context,
     private val pinStore: ParentPinStore = ParentPinStore.getInstance(context),
+    private val telegramStore: TelegramStore = TelegramStore.getInstance(context),
+    private val telegramApiClient: TelegramHttpApiClient = TelegramHttpApiClient(),
     private val activityProvider: () -> Activity? = { null },
     private val elapsedRealtimeProvider: () -> Long = { SystemClock.elapsedRealtime() },
 ) : MethodChannel.MethodCallHandler {
@@ -201,6 +213,179 @@ class ParentMethodHandler(
                     pendingPickResult = null
                     result.error("PICK_FAILED", "Không mở được trình chọn file.", null)
                 }
+            }
+            "getTelegramConfig" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                result.success(telegramStore.toSafeMapForDart())
+            }
+            "saveTelegramConfig" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val tokenArg = call.argument<String>("botToken")?.takeIf { it.isNotBlank() }
+                val chatIdArg = call.argument<String>("chatId")
+                val afterSessionArg = call.argument<Boolean>("sendAfterSession")
+                val dailySummaryArg = call.argument<Boolean>("sendDailySummary")
+                val updated = telegramStore.saveConfig(
+                    botToken = tokenArg,
+                    chatId = chatIdArg,
+                    sendAfterSession = afterSessionArg,
+                    sendDailySummary = dailySummaryArg,
+                )
+                TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(appContext)
+                if (updated.isConfigured &&
+                    updated.pausedError == null &&
+                    telegramStore.getQueueSnapshot().isNotEmpty()
+                ) {
+                    TelegramWorkScheduler.enqueueQueueDrain(appContext)
+                }
+                result.success(telegramStore.toSafeMapForDart())
+            }
+            "clearTelegramConfig" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                telegramStore.clearConfig()
+                TelegramWorkScheduler.cancelAll(appContext)
+                result.success(telegramStore.toSafeMapForDart())
+            }
+            "findTelegramChatIds" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val overrideToken = call.argument<String>("botToken")?.trim().orEmpty()
+                val token = overrideToken.ifEmpty { telegramStore.getConfig().botToken }
+                if (token.isBlank()) {
+                    result.error("MISSING_TOKEN", "Vui lòng nhập Bot Token trước.", null)
+                    return
+                }
+                ioExecutor.execute {
+                    when (val outcome = telegramApiClient.getUpdates(token)) {
+                        is TelegramUpdatesOutcome.Success -> {
+                            val list = outcome.candidates.map { it.toMap() }
+                            mainHandler.post { result.success(list) }
+                        }
+                        is TelegramUpdatesOutcome.Failure -> {
+                            mainHandler.post {
+                                result.error(
+                                    "TELEGRAM_ERROR",
+                                    outcome.safeErrorMessage,
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            "sendTelegramTest" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val overrideToken = call.argument<String>("botToken")?.trim().orEmpty()
+                val overrideChatId = call.argument<String>("chatId")?.trim().orEmpty()
+                val cfg = telegramStore.getConfig()
+                val token = overrideToken.ifEmpty { cfg.botToken }
+                val chatId = overrideChatId.ifEmpty { cfg.chatId }
+                if (token.isBlank() || chatId.isBlank()) {
+                    result.error("MISSING_CONFIG", "Vui lòng nhập đủ Bot Token và Chat ID.", null)
+                    return
+                }
+                ioExecutor.execute {
+                    val outcome = telegramApiClient.sendMessage(
+                        botToken = token,
+                        chatId = chatId,
+                        text = TelegramMessageFormatter.formatTestMessage(),
+                    )
+                    when (outcome) {
+                        is TelegramSendOutcome.Success -> {
+                            telegramStore.markTestSucceeded(token, chatId)
+                            TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(appContext)
+                            if (telegramStore.getQueueSnapshot().isNotEmpty()) {
+                                TelegramWorkScheduler.enqueueQueueDrain(appContext)
+                            }
+                            val safeMap = telegramStore.toSafeMapForDart()
+                            mainHandler.post { result.success(safeMap) }
+                        }
+                        is TelegramSendOutcome.NetworkError -> {
+                            mainHandler.post {
+                                result.error(
+                                    "TELEGRAM_ERROR",
+                                    TelegramSanitizer.safeNetworkErrorMessage(),
+                                    null,
+                                )
+                            }
+                        }
+                        is TelegramSendOutcome.RateLimited -> {
+                            mainHandler.post {
+                                result.error(
+                                    "TELEGRAM_ERROR",
+                                    TelegramSanitizer.safeHttpErrorMessage(429),
+                                    null,
+                                )
+                            }
+                        }
+                        is TelegramSendOutcome.ServerError -> {
+                            mainHandler.post {
+                                result.error(
+                                    "TELEGRAM_ERROR",
+                                    TelegramSanitizer.safeHttpErrorMessage(outcome.httpCode),
+                                    null,
+                                )
+                            }
+                        }
+                        is TelegramSendOutcome.PermanentClientError -> {
+                            mainHandler.post {
+                                result.error(
+                                    "TELEGRAM_ERROR",
+                                    TelegramSanitizer.safeHttpErrorMessage(outcome.httpCode),
+                                    null,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            "recordSession" -> {
+                val sessionId = call.argument<String>("sessionId")?.trim().orEmpty()
+                if (sessionId.isEmpty()) {
+                    result.success(false)
+                    return
+                }
+                val now = System.currentTimeMillis()
+                val fallbackDay = GuardClockPolicy.guardDayFor(now)
+                val wrongRaw = call.argument<List<*>>("wrongWords") ?: emptyList<Any?>()
+                val wrongWords = wrongRaw.mapNotNull { it as? String }
+                val input = RecordedSessionInput(
+                    sessionId = sessionId,
+                    lessonTitle = call.argument<String>("lessonTitle") ?: "",
+                    guardDay = call.argument<String>("guardDay") ?: "",
+                    totalQuestions = (call.argument<Number>("totalQuestions")?.toInt() ?: 0).coerceAtLeast(0),
+                    firstTryCorrect = (call.argument<Number>("firstTryCorrect")?.toInt() ?: 0).coerceAtLeast(0),
+                    fastGuessCount = (call.argument<Number>("fastGuessCount")?.toInt() ?: 0).coerceAtLeast(0),
+                    wrongWords = wrongWords,
+                    passed = call.argument<Boolean>("passed") ?: false,
+                    creditedSeconds = (call.argument<Number>("creditedSeconds")?.toInt() ?: 0).coerceAtLeast(0),
+                    rewardReason = call.argument<String>("rewardReason") ?: "",
+                    remainingSeconds = (call.argument<Number>("remainingSeconds")?.toInt() ?: 0).coerceAtLeast(0),
+                )
+                val recorded = telegramStore.recordSession(input, fallbackDay, now)
+                val cfg = telegramStore.getConfig()
+                if (recorded &&
+                    cfg.isConfigured &&
+                    cfg.sendAfterSession &&
+                    cfg.pausedError == null &&
+                    telegramStore.getQueueSnapshot().isNotEmpty()
+                ) {
+                    TelegramWorkScheduler.enqueueQueueDrain(appContext)
+                }
+                result.success(recorded)
             }
             else -> result.notImplemented()
         }

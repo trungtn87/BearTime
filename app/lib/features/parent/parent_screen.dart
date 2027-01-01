@@ -10,6 +10,7 @@ import '../../core/guard/guard_state.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
+import 'telegram_settings_section.dart';
 import 'unit_management_section.dart';
 import 'zip_import_section.dart';
 
@@ -867,101 +868,107 @@ class _ParentScreenState extends State<ParentScreen>
   Widget _buildDashboardView(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return ListView(
+    return SingleChildScrollView(
+      key: const Key('parent_dashboard_scroll'),
       padding: const EdgeInsets.all(16),
-      children: [
-        _buildQuickControlsCard(context),
-        const SizedBox(height: 16),
-        UnitManagementSection(
-          repository: _repository ?? widget.repository,
-          refreshVersion: _catalogRefreshVersion,
-        ),
-        const SizedBox(height: 16),
-        ZipImportSection(
-          repository: _repository ?? widget.repository,
-          pickZipFileWithExemption: _pickZipFileWithExemption,
-          downloader: widget.zipDownloader,
-          onImportCommitted: () {
-            if (!mounted) return;
-            setState(() {
-              _catalogRefreshVersion += 1;
-            });
-          },
-        ),
-        const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Đổi mã PIN',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('pin_old_input'),
-                  controller: _oldPinController,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 6,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: 'Mã PIN hiện tại',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('pin_new_input'),
-                  controller: _newPinController,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 6,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: 'Mã PIN mới (4–6 chữ số)',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  key: const Key('pin_new_confirm_input'),
-                  controller: _confirmNewPinController,
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  maxLength: 6,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  decoration: const InputDecoration(
-                    labelText: 'Nhập lại mã PIN mới',
-                    border: OutlineInputBorder(),
-                  ),
-                ),
-                if (_changePinMessage != null) ...[
-                  const SizedBox(height: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildQuickControlsCard(context),
+          const SizedBox(height: 16),
+          UnitManagementSection(
+            repository: _repository ?? widget.repository,
+            refreshVersion: _catalogRefreshVersion,
+          ),
+          const SizedBox(height: 16),
+          ZipImportSection(
+            repository: _repository ?? widget.repository,
+            pickZipFileWithExemption: _pickZipFileWithExemption,
+            downloader: widget.zipDownloader,
+            onImportCommitted: () {
+              if (!mounted) return;
+              setState(() {
+                _catalogRefreshVersion += 1;
+              });
+            },
+          ),
+          const SizedBox(height: 16),
+          TelegramSettingsSection(parent: widget.parent),
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   Text(
-                    _changePinMessage!,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: _changePinIsError
-                          ? colorScheme.error
-                          : colorScheme.primary,
+                    'Đổi mã PIN',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const Key('pin_old_input'),
+                    controller: _oldPinController,
+                    keyboardType: TextInputType.number,
+                    obscureText: true,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Mã PIN hiện tại',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('pin_new_input'),
+                    controller: _newPinController,
+                    keyboardType: TextInputType.number,
+                    obscureText: true,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Mã PIN mới (4–6 chữ số)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key('pin_new_confirm_input'),
+                    controller: _confirmNewPinController,
+                    keyboardType: TextInputType.number,
+                    obscureText: true,
+                    maxLength: 6,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    decoration: const InputDecoration(
+                      labelText: 'Nhập lại mã PIN mới',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_changePinMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _changePinMessage!,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: _changePinIsError
+                            ? colorScheme.error
+                            : colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    key: const Key('pin_change_submit'),
+                    onPressed: _changingPin ? null : _handleChangePin,
+                    child: const Text('Cập nhật mã PIN'),
+                  ),
                 ],
-                const SizedBox(height: 12),
-                FilledButton(
-                  key: const Key('pin_change_submit'),
-                  onPressed: _changingPin ? null : _handleChangePin,
-                  child: const Text('Cập nhật mã PIN'),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

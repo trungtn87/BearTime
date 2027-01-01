@@ -8,6 +8,7 @@ import '../../core/content/lesson_planner.dart';
 import '../../core/guard/guard_bridge.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/learning/quiz_models.dart';
+import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
 
 /// Màn hình làm bài học 6–8 câu trộn 3 dạng (Nghe và chọn, Ghép chữ, Điền từ vào câu)
@@ -20,6 +21,7 @@ class QuizSessionScreen extends StatefulWidget {
     required this.sessionId,
     required this.repository,
     required this.guard,
+    this.parent,
     required this.audioPlayer,
     this._now,
   });
@@ -29,6 +31,7 @@ class QuizSessionScreen extends StatefulWidget {
   final String sessionId;
   final LearningRepository repository;
   final GuardBridge guard;
+  final ParentBridge? parent;
   final LessonAudioPlayer audioPlayer;
   final DateTime Function()? _now;
 
@@ -216,12 +219,58 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         _settling = false;
         _settlement = result;
       });
+
+      // Chỉ báo cáo Telegram khi phiên đã chốt xong (lỗi ví còn thử lại được thì đợi kết quả cuối).
+      // Gọi không chờ và nuốt lỗi kênh để không ảnh hưởng luồng học và cộng phút.
+      final isRetryableWalletError =
+          result.walletError && result.canRetryCredit;
+      if (!isRetryableWalletError) {
+        unawaited(_notifyTelegramSession(result));
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _settling = false;
         _settlementError = 'Không lưu được kết quả học tập: $error';
       });
+    }
+  }
+
+  Future<void> _notifyTelegramSession(SessionSettlementResult result) async {
+    final parent = widget.parent;
+    if (parent == null) return;
+    try {
+      final itemTextById = {
+        for (final q in widget.questions) q.item.id: q.item.enText,
+      };
+      final wrongWords = [
+        for (final a in _attempts)
+          if (!a.firstTryCorrect) itemTextById[a.itemId] ?? a.itemId,
+      ];
+      final fastGuessCount = _attempts.where((a) => a.tooFast).length;
+      final guardState = result.updatedGuardState;
+      final guardDay =
+          (guardState != null && guardState.lastResetDate.isNotEmpty)
+          ? guardState.lastResetDate
+          : RewardPolicy.guardDayFor(widget._currentTime());
+
+      await parent.recordSession(
+        SessionReportPayload(
+          sessionId: result.sessionId,
+          lessonTitle: widget.lesson.title,
+          guardDay: guardDay,
+          totalQuestions: result.decision.totalQuestions,
+          firstTryCorrect: result.decision.firstTryCorrect,
+          fastGuessCount: fastGuessCount,
+          wrongWords: wrongWords,
+          passed: result.decision.passed,
+          creditedSeconds: result.creditedSeconds,
+          rewardReason: result.decision.reason.name,
+          remainingSeconds: guardState?.remainingSeconds ?? 0,
+        ),
+      );
+    } catch (_) {
+      // Nuốt lỗi kênh Telegram: kết quả học và số phút thưởng không đổi.
     }
   }
 
