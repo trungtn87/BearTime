@@ -1,7 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools">
-    <!-- BearTime bản release chạy offline 100%; gỡ INTERNET nếu plugin phụ thuộc tự chèn vào. -->
-    <uses-permission
-        android:name="android.permission.INTERNET"
-        tools:node="remove" />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Quyền INTERNET được khai báo ở manifest chính cho hai tính năng phụ huynh chủ động bật
+         (tải gói bài học qua HTTPS và gửi báo cáo Telegram). HTTP không mã hóa bị tắt bằng
+         android:usesCleartextTraffic="false". -->
 </manifest>
