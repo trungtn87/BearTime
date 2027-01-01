@@ -9,6 +9,12 @@ StudyOnTV `a5f1582`, vuong-quoc-hoc-vui `ff32806`, Mindful `b6eb68d`.
 Kotlin giữ ví phút và khóa máy; Flutter lo giao diện, bài học và lịch sử.
 Mindful cũng dùng Flutter + Kotlin nên cách chia lớp tham khảo được trực tiếp.
 
+## Phân vai với Google Family Link
+
+- **Google Family Link** lo khung giờ được dùng máy, giờ đi ngủ, cho phép/chặn và giám sát từng ứng dụng.
+- **BearTime** chỉ kiểm soát số phút được dùng bên trong khung giờ đó: còn phút thì dùng, hết phút thì khóa, học bài để có thêm phút.
+- BearTime không làm lịch khung giờ, không làm danh sách chọn/chặn từng ứng dụng (`monitoredPackages` và `getInstalledApps` bị loại khỏi thiết kế) và không đọc hay điều khiển Family Link. Mọi ứng dụng ngoài danh sách miễn trừ hệ thống (BearTime, launcher mặc định, ứng dụng gọi điện/màn hình cuộc gọi mặc định, Cài đặt, SystemUI, trình cấp quyền, Family Link nếu cài trên máy) đều được tính giờ.
+
 ## Kết quả khảo sát
 
 ### StudyOnTV
@@ -73,34 +79,48 @@ Code khung hiện tại không chép từ repo nào trong ba repo trên.
 
 ```text
 app/
+├── assets/lessons/                  chỗ đặt gs1.zip..gs5.zip (gitignore zip, chỉ giữ .gitkeep)
+├── tool/sync_lessons.py             script chép 5 gói zip từ data-pipeline/output/ sang assets
 ├── lib/
 │   ├── main.dart, app.dart          khởi động, giao diện chung, điều hướng
+│   ├── core/audio/                  phát mp3 cục bộ (`just_audio`) + dự phòng TTS offline
 │   ├── core/guard/                  cổng nói chuyện với Kotlin
-│   ├── core/content/                Unit và từ vựng
-│   ├── core/policy/                 ngưỡng thưởng, chống lách luật
-│   ├── core/database/               (Phase 3) SQLite
+│   ├── core/content/                Unit, giải nén zip idempotent và chia bài 6–8 từ ổn định
+│   ├── core/database/               SQLite 6 bảng (`units`, `learning_items`, `study_sessions`, `wallet_ledger`, `review_state`, `app_config`)
+│   ├── core/learning/               SM-2, sổ câu sai, sinh 3 dạng câu hỏi và đối soát thưởng
+│   ├── core/policy/                 ngưỡng thưởng ≥ 80%, 1,2 giây, lặp bài 100%/30%/0%, trần 3600s, mốc 05:00
 │   └── features/
-│       ├── home/                    đồng hồ phút của bé
+│       ├── home/                    đồng hồ phút của bé và nút Học ngay
 │       ├── onboarding/              (Phase 2) cấp quyền
-│       ├── quiz/                    (Phase 3) ba dạng bài
+│       ├── quiz/                    (Phase 3) chọn lớp/bài, 3 dạng bài, sổ câu sai và tổng kết thưởng
 │       └── parent/                  (Phase 4) khu vực phụ huynh
-└── android/app/src/main/kotlin/com/trungtn87/beartime/guard/
-    ├── GuardStateStore.kt           ví phút, nơi lưu duy nhất
-    ├── GuardMethodHandler.kt        cầu nối với Flutter
-    ├── TimeGuardService.kt          (Phase 2) đếm giờ
-    ├── OverlayLockManager.kt        (Phase 2) màn hình khóa
-    └── BootAndScreenReceiver.kt     (Phase 2) tự bật lại
+└── android/app/src/main/kotlin/com/trungtn87/beartime/
+    ├── audio/OfflineTtsHandler.kt   dự phòng đọc tiếng Anh offline qua `android.speech.tts.TextToSpeech`
+    └── guard/
+        ├── GuardClockPolicy.kt      luật reset 05:00, chống vặn giờ, trừ giờ giữ phần lẻ ms
+        ├── ExemptPackagesPolicy.kt  quy tắc miễn trừ & nhận diện màn hình khóa Family Link
+        ├── GuardDecisionEngine.kt   quyết định trừ giờ / hiện màn hình khóa
+        ├── ForegroundAppTracker.kt  xác định ứng dụng đang mở từ UsageEvents (lần đầu nhìn lại 24 giờ)
+        ├── GuardMethodValidator.kt  kiểm tra dữ liệu đầu vào kênh điều khiển
+        ├── GuardStateStore.kt       ví phút nguyên tử, singleton dùng chung
+        ├── GuardMethodHandler.kt    cầu nối với Flutter
+        ├── GuardPermissionsHelper.kt kiểm tra và mở trang cài đặt 4 quyền
+        ├── ExemptPackagesResolver.kt lấy launcher mặc định, gọi điện mặc định/hệ thống từ API công khai
+        ├── TimeGuardService.kt      foreground service specialUse đếm giờ mỗi 1,5 giây
+        ├── OverlayLockManager.kt    màn hình khóa toàn màn hình
+        └── BootAndScreenReceiver.kt tự bật lại sau khởi động máy
 data-pipeline/                       (Phase 1) tạo gói gsX.zip
 ```
 
-Quyền hệ thống, service và receiver được khai báo trong manifest ở Phase 2, cùng lúc với phần code dùng chúng.
+Quyền hệ thống, service kiểu `specialUse` và receiver khởi động máy đã được khai báo trong manifest ở Phase 2 (`SCREEN_ON`/`SCREEN_OFF`/`USER_PRESENT` đăng ký động trong `TimeGuardService`).
 
 ### Kênh Flutter và Kotlin
 
-| Kênh | Hiện có | Phase 2 trở đi |
-|---|---|---|
-| `vn.kidguard/state` | Gửi trạng thái ví khi Flutter bắt đầu nghe | Gửi mỗi lần trừ hoặc cộng giờ |
-| `vn.kidguard/control` | Chưa có lệnh | `addRewardSeconds`, `setForceLocked`, `syncConfig`, `getInstalledApps`, quyền |
+| Kênh | Trạng thái Phase 2 |
+|---|---|
+| `vn.kidguard/state` | Phát trạng thái ví ngay khi nghe và mỗi khi ví hoặc trạng thái khóa thay đổi |
+| `vn.kidguard/control` | `addRewardSeconds`, `setForceLocked`, `setDebugRemainingSeconds` (chỉ bản debug), `getPermissionsStatus`, `openPermissionSettings`, `startGuardService`, `getState` và chiều Kotlin→Flutter `openRoute` |
+| `vn.kidguard/tts` | (Phase 3) `speak`, `stop` dự phòng đọc tiếng Anh offline qua `android.speech.tts.TextToSpeech` khi thiếu mp3 hoặc lỗi `just_audio` |
 
 Flutter không tự tính số phút; nó chỉ hiển thị số Kotlin gửi lên.
 

@@ -1,0 +1,2 @@
+# Thư mục giữ chỗ cho các gói bài học gs1.zip..gs5.zip (được gitignore).
+# Chạy `python app/tool/sync_lessons.py` từ thư mục gốc repo để chép từ data-pipeline/output/.

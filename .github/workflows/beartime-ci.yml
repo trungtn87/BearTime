@@ -37,6 +37,10 @@ jobs:
       - name: Build debug APK
         run: flutter build apk --debug
 
+      - name: Kotlin unit tests
+        working-directory: app/android
+        run: ./gradlew :app:testDebugUnitTest
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
