@@ -14,6 +14,7 @@ data class TelegramConfig(
     /** Mặc định bật: máy đã cấu hình Telegram từ bản trước cũng nhận cảnh báo ngay sau khi cập nhật. */
     val alertWrongPin: Boolean = true,
     val notifyParentLogin: Boolean = true,
+    val sendBackup: Boolean = true,
     val hasCompletedInitialTest: Boolean = false,
     val pausedError: String? = null,
     val pausedErrorCode: Int? = null,

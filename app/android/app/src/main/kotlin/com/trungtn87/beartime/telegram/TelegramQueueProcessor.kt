@@ -17,6 +17,15 @@ sealed class TelegramUpdatesOutcome {
 interface TelegramApiClient {
     fun sendMessage(botToken: String, chatId: String, text: String): TelegramSendOutcome
     fun getUpdates(botToken: String): TelegramUpdatesOutcome
+
+    fun sendDocument(
+        botToken: String,
+        chatId: String,
+        fileName: String,
+        bytes: ByteArray,
+        caption: String,
+        silent: Boolean,
+    ): TelegramSendOutcome
 }
 
 sealed class QueueProcessDecision {

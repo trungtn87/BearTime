@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
 
+import '../backup/progress_backup.dart';
 import '../content/learning_unit.dart';
 import '../content/lesson_package_importer.dart';
 import '../content/lesson_planner.dart';
@@ -362,6 +363,18 @@ class LearningRepository {
   /// lưu `disabled_unit_ids` vào `app_config` và nạp lại danh mục ngay.
   Future<void> setDisabledUnitIds(Set<String> disabledIds) async {
     await _ensureInitialized();
+    _validateDisabledUnitIds(disabledIds);
+
+    final sorted = disabledIds.toList()..sort();
+    await _database.setConfig(
+      configDisabledUnitIds,
+      jsonEncode(sorted),
+      updatedAtMs: _now().millisecondsSinceEpoch,
+    );
+    await _reloadCatalogFromDb();
+  }
+
+  void _validateDisabledUnitIds(Set<String> disabledIds) {
     final unitsByGrade = <int, List<LearningUnit>>{};
     for (final unit in _units) {
       unitsByGrade.putIfAbsent(unit.grade, () => <LearningUnit>[]).add(unit);
@@ -386,14 +399,6 @@ class LearningRepository {
         );
       }
     }
-
-    final sorted = disabledIds.toList()..sort();
-    await _database.setConfig(
-      configDisabledUnitIds,
-      jsonEncode(sorted),
-      updatedAtMs: _now().millisecondsSinceEpoch,
-    );
-    await _reloadCatalogFromDb();
   }
 
   Future<int> getSelectedGrade() async {
@@ -1210,6 +1215,130 @@ class LearningRepository {
       'note': appliedSeconds >= 0 ? 'parent_add' : 'parent_subtract',
     }, conflictAlgorithm: ConflictAlgorithm.abort);
   }
+
+  /// Chụp toàn bộ tiến độ học hiện tại để lưu ra file hoặc gửi Telegram.
+  Future<ProgressBackup> exportProgress() async {
+    await _ensureInitialized();
+    return _database.db.transaction((txn) async {
+      final config = await _readConfig(txn);
+      return ProgressBackup(
+        createdAtMs: _now().millisecondsSinceEpoch,
+        sessions: await txn.query(
+          BearTimeDatabase.tableStudySessions,
+          orderBy: 'completed_at_ms ASC, id ASC',
+        ),
+        reviews: [
+          for (final row in await txn.query(
+            BearTimeDatabase.tableReviewState,
+            orderBy: 'item_id ASC',
+          ))
+            ReviewRecord.fromDbMap(row),
+        ],
+        passedLessonIds: _decodeIdSet(config[configPassedLessonIds]),
+        disabledUnitIds: _decodeIdSet(config[configDisabledUnitIds]),
+        selectedGrade: int.tryParse(config[_configSelectedGrade] ?? ''),
+      );
+    });
+  }
+
+  /// Gộp [backup] vào dữ liệu trên máy, trong một giao dịch duy nhất.
+  ///
+  /// Chỉ thêm chứ không làm lùi tiến độ: buổi học trùng id được bỏ qua, mỗi từ giữ
+  /// trạng thái ôn gần đây hơn. Nhờ vậy chọn nhầm bản cũ hay khôi phục hai lần đều
+  /// vô hại. Không đụng tới ví phút hay `wallet_ledger`.
+  Future<ProgressRestoreResult> restoreProgress(ProgressBackup backup) async {
+    await _ensureInitialized();
+    var canUseDisabledUnits = true;
+    try {
+      _validateDisabledUnitIds(backup.disabledUnitIds);
+    } on UnitToggleValidationException {
+      // Gói bài trên máy này khác máy cũ: giữ cấu hình Unit hiện tại.
+      canUseDisabledUnits = false;
+    }
+
+    final result = await _database.db.transaction((txn) async {
+      final config = await _readConfig(txn);
+      final existingIds = {
+        for (final row in await txn.query(
+          BearTimeDatabase.tableStudySessions,
+          columns: ['id'],
+        ))
+          row['id']! as String,
+      };
+      // Máy mới chưa học buổi nào thì lấy luôn lựa chọn lớp và Unit của máy cũ.
+      final isFreshDevice = existingIds.isEmpty;
+
+      final batch = txn.batch();
+      var addedSessions = 0;
+      for (final session in backup.sessions) {
+        if (!existingIds.add(session['id']! as String)) continue;
+        batch.insert(BearTimeDatabase.tableStudySessions, session);
+        addedSessions += 1;
+      }
+
+      final lastReviewed = {
+        for (final row in await txn.query(
+          BearTimeDatabase.tableReviewState,
+          columns: ['item_id', 'last_reviewed_at_ms'],
+        ))
+          row['item_id']! as String: (row['last_reviewed_at_ms'] as int?) ?? 0,
+      };
+      var updatedWords = 0;
+      for (final review in backup.reviews) {
+        final onDevice = lastReviewed[review.itemId];
+        if (onDevice != null && onDevice >= (review.lastReviewedAtMs ?? 0)) {
+          continue;
+        }
+        batch.insert(
+          BearTimeDatabase.tableReviewState,
+          review.toDbMap(),
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+        updatedWords += 1;
+      }
+
+      void putConfig(String key, String value) =>
+          batch.insert(BearTimeDatabase.tableAppConfig, {
+            'key': key,
+            'value': value,
+            'updated_at_ms': _now().millisecondsSinceEpoch,
+          }, conflictAlgorithm: ConflictAlgorithm.replace);
+
+      final passedHere = _decodeIdSet(config[configPassedLessonIds]);
+      final passedAll = {...passedHere, ...backup.passedLessonIds};
+      if (passedAll.length > passedHere.length) {
+        putConfig(
+          configPassedLessonIds,
+          jsonEncode(passedAll.toList()..sort()),
+        );
+      }
+      if (isFreshDevice) {
+        if (canUseDisabledUnits) {
+          putConfig(
+            configDisabledUnitIds,
+            jsonEncode(backup.disabledUnitIds.toList()..sort()),
+          );
+        }
+        if (backup.selectedGrade case final grade?) {
+          putConfig(_configSelectedGrade, grade.toString());
+        }
+      }
+      await batch.commit(noResult: true);
+
+      return ProgressRestoreResult(
+        addedSessions: addedSessions,
+        updatedWords: updatedWords,
+        addedPassedLessons: passedAll.length - passedHere.length,
+      );
+    });
+    await _reloadCatalogFromDb();
+    return result;
+  }
+
+  static Future<Map<String, String>> _readConfig(DatabaseExecutor db) async => {
+    for (final row in await db.query(BearTimeDatabase.tableAppConfig))
+      row['key']! as String: row['value']! as String,
+  };
 
   Future<void> close() => _database.close();
 }

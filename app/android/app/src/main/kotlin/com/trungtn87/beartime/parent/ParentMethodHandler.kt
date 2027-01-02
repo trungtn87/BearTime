@@ -10,6 +10,8 @@ import android.os.Looper
 import android.os.SystemClock
 import com.trungtn87.beartime.guard.ExemptPackagesResolver
 import com.trungtn87.beartime.guard.GuardClockPolicy
+import com.trungtn87.beartime.telegram.PendingBackupStore
+import com.trungtn87.beartime.telegram.ProgressBackupDelivery
 import com.trungtn87.beartime.telegram.RecordedSessionInput
 import com.trungtn87.beartime.telegram.SecurityAlertPolicy
 import com.trungtn87.beartime.telegram.SecurityAlerts
@@ -49,6 +51,9 @@ class ParentMethodHandler(
 
     private var channel: MethodChannel? = null
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingSave: PendingSave? = null
+
+    private class PendingSave(val bytes: ByteArray, val result: MethodChannel.Result)
 
     @Volatile
     private var parentSessionUnlocked: Boolean = false
@@ -69,11 +74,24 @@ class ParentMethodHandler(
         TemporaryFilePickExemption.shared.clear()
         pendingPickResult?.success(null)
         pendingPickResult = null
+        pendingSave?.result?.success(false)
+        pendingSave = null
         channel?.setMethodCallHandler(null)
         channel = null
     }
 
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
+        if (requestCode == REQUEST_CODE_SAVE_BACKUP) {
+            val save = pendingSave ?: return true
+            pendingSave = null
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                save.result.success(false)
+            } else {
+                writeBackupTo(uri, save)
+            }
+            return true
+        }
         if (requestCode != REQUEST_CODE_PICK_ZIP) return false
         val pending = pendingPickResult ?: return true
         pendingPickResult = null
@@ -207,7 +225,7 @@ class ParentMethodHandler(
                     result.error("NO_ACTIVITY", "Không mở được trình chọn file lúc này.", null)
                     return
                 }
-                if (pendingPickResult != null) {
+                if (pendingPickResult != null || pendingSave != null) {
                     result.error("ALREADY_PICKING", "Trình chọn file đang mở.", null)
                     return
                 }
@@ -233,6 +251,103 @@ class ParentMethodHandler(
                 } catch (_: SecurityException) {
                     pendingPickResult = null
                     result.error("PICK_FAILED", "Không mở được trình chọn file.", null)
+                }
+            }
+            "saveBackupFile" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val fileName = call.argument<String>("fileName")
+                val bytes = call.argument<ByteArray>("bytes")
+                val activity = activityProvider()
+                if (fileName.isNullOrBlank() || bytes == null || activity == null) {
+                    result.error("NO_ACTIVITY", "Không mở được trình lưu file lúc này.", null)
+                    return
+                }
+                if (pendingPickResult != null || pendingSave != null) {
+                    result.error("ALREADY_PICKING", "Trình chọn file đang mở.", null)
+                    return
+                }
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_TITLE, fileName)
+                }
+                pendingSave = PendingSave(bytes, result)
+                try {
+                    @Suppress("DEPRECATION")
+                    activity.startActivityForResult(intent, REQUEST_CODE_SAVE_BACKUP)
+                } catch (_: ActivityNotFoundException) {
+                    pendingSave = null
+                    result.error("NO_FILE_PICKER", "Máy không có ứng dụng lưu file.", null)
+                } catch (_: SecurityException) {
+                    pendingSave = null
+                    result.error("SAVE_FAILED", "Không mở được trình lưu file.", null)
+                }
+            }
+            "sendBackupToTelegram" -> {
+                if (!parentSessionUnlocked) {
+                    result.error("FORBIDDEN", "Khu vực phụ huynh chưa được mở khóa.", null)
+                    return
+                }
+                val fileName = call.argument<String>("fileName")
+                val bytes = call.argument<ByteArray>("bytes")
+                val cfg = telegramStore.getConfig()
+                if (fileName.isNullOrBlank() || bytes == null || !cfg.isConfigured) {
+                    result.error(
+                        "MISSING_CONFIG",
+                        "Chưa cài đặt Telegram. Hãy điền mục Báo cáo Telegram bên dưới trước.",
+                        null,
+                    )
+                    return
+                }
+                ioExecutor.execute {
+                    val outcome = telegramApiClient.sendDocument(
+                        botToken = cfg.botToken,
+                        chatId = cfg.chatId,
+                        fileName = fileName,
+                        bytes = bytes,
+                        caption = ProgressBackupDelivery.CAPTION,
+                        silent = false,
+                    )
+                    val error = when (outcome) {
+                        is TelegramSendOutcome.Success -> null
+                        is TelegramSendOutcome.NetworkError -> TelegramSanitizer.safeNetworkErrorMessage()
+                        is TelegramSendOutcome.RateLimited ->
+                            "Telegram đang giới hạn tốc độ gửi. Hãy thử lại sau ít phút."
+                        is TelegramSendOutcome.ServerError ->
+                            "Máy chủ Telegram đang gặp lỗi (HTTP ${outcome.httpCode}). Hãy thử lại sau."
+                        is TelegramSendOutcome.PermanentClientError ->
+                            TelegramSanitizer.safeHttpErrorMessage(outcome.httpCode)
+                    }
+                    mainHandler.post {
+                        if (error == null) {
+                            result.success(null)
+                        } else {
+                            result.error("TELEGRAM_ERROR", error, null)
+                        }
+                    }
+                }
+            }
+            "queueDailyBackup" -> {
+                // Gọi sau mỗi buổi học của bé nên không đòi PIN; chỉ gửi tới chat phụ huynh đã cài.
+                val fileName = call.argument<String>("fileName")
+                val bytes = call.argument<ByteArray>("bytes")
+                val cfg = telegramStore.getConfig()
+                if (fileName.isNullOrBlank() || bytes == null || !cfg.isConfigured || !cfg.sendBackup) {
+                    result.success(false)
+                    return
+                }
+                ioExecutor.execute {
+                    val queued = try {
+                        PendingBackupStore.of(appContext).put(fileName, bytes)
+                        TelegramWorkScheduler.scheduleBackup(appContext)
+                        true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    mainHandler.post { result.success(queued) }
                 }
             }
             "getUninstallGuardStatus" -> {
@@ -282,6 +397,7 @@ class ParentMethodHandler(
                 val dailySummaryArg = call.argument<Boolean>("sendDailySummary")
                 val alertWrongPinArg = call.argument<Boolean>("alertWrongPin")
                 val notifyParentLoginArg = call.argument<Boolean>("notifyParentLogin")
+                val sendBackupArg = call.argument<Boolean>("sendBackup")
                 val resumePausedArg = call.argument<Boolean>("resumePaused") ?: true
                 val updated = telegramStore.saveConfig(
                     botToken = tokenArg,
@@ -290,6 +406,7 @@ class ParentMethodHandler(
                     sendDailySummary = dailySummaryArg,
                     alertWrongPin = alertWrongPinArg,
                     notifyParentLogin = notifyParentLoginArg,
+                    sendBackup = sendBackupArg,
                     resumePaused = resumePausedArg,
                 )
                 TelegramWorkScheduler.rescheduleDailySummaryIfEnabled(appContext)
@@ -308,6 +425,7 @@ class ParentMethodHandler(
                 }
                 telegramStore.clearConfig()
                 TelegramWorkScheduler.cancelAll(appContext)
+                PendingBackupStore.of(appContext).clear()
                 result.success(telegramStore.toSafeMapForDart())
             }
             "findTelegramChatIds" -> {
@@ -453,6 +571,29 @@ class ParentMethodHandler(
         "wanted" to UninstallGuard.isWanted(appContext),
     )
 
+    private fun writeBackupTo(uri: Uri, save: PendingSave) {
+        ioExecutor.execute {
+            val resolver = appContext.contentResolver
+            val written = try {
+                // "wt" để ghi đè trọn vẹn khi phụ huynh chọn lại đúng file cũ dài hơn.
+                resolver.openOutputStream(uri, "wt")?.use { it.write(save.bytes) } != null
+            } catch (_: Exception) {
+                false
+            }
+            mainHandler.post {
+                if (written) {
+                    save.result.success(true)
+                } else {
+                    save.result.error(
+                        "SAVE_FAILED",
+                        "Không ghi được file sao lưu. Hãy chọn nơi lưu khác.",
+                        null,
+                    )
+                }
+            }
+        }
+    }
+
     private fun copyUriToTempZip(uri: Uri, result: MethodChannel.Result) {
         ioExecutor.execute {
             val outFile = File(
@@ -504,6 +645,7 @@ class ParentMethodHandler(
     companion object {
         const val CHANNEL_PARENT = "vn.kidguard/parent"
         private const val REQUEST_CODE_PICK_ZIP = 4104
+        private const val REQUEST_CODE_SAVE_BACKUP = 4105
         private const val MAX_ZIP_BYTES = 100L * 1024L * 1024L
         private const val PICK_FILE_PREFIX = "beartime_pick_"
 

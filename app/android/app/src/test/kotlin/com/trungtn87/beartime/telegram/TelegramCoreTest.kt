@@ -47,6 +47,15 @@ private class FakeTelegramApiClient(
         return if (outcomes.isEmpty()) TelegramSendOutcome.Success else outcomes.removeFirst()
     }
 
+    override fun sendDocument(
+        botToken: String,
+        chatId: String,
+        fileName: String,
+        bytes: ByteArray,
+        caption: String,
+        silent: Boolean,
+    ): TelegramSendOutcome = error("không dùng trong test này")
+
     override fun getUpdates(botToken: String): TelegramUpdatesOutcome =
         TelegramUpdatesOutcome.Success(emptyList())
 }
@@ -397,6 +406,15 @@ class TelegramCoreTest {
                 }
                 return TelegramSendOutcome.Success
             }
+
+            override fun sendDocument(
+                botToken: String,
+                chatId: String,
+                fileName: String,
+                bytes: ByteArray,
+                caption: String,
+                silent: Boolean,
+            ): TelegramSendOutcome = error("không dùng trong test này")
 
             override fun getUpdates(botToken: String): TelegramUpdatesOutcome =
                 TelegramUpdatesOutcome.Success(emptyList())

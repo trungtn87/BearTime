@@ -1,15 +1,17 @@
 package com.trungtn87.beartime.telegram
 
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 /**
  * Gọi Telegram Bot API trực tiếp qua `HttpURLConnection` (không thêm thư viện HTTP ngoài).
  *
- * - Chỉ gửi văn bản thuần (KHÔNG truyền `parse_mode`).
+ * - Chỉ gửi văn bản thuần (KHÔNG truyền `parse_mode`) và file sao lưu tiến độ.
  * - KHÔNG bao giờ đưa URL, bot token hay nguyên văn exception ra log hoặc trả về lớp gọi.
  */
 class TelegramHttpApiClient : TelegramApiClient {
@@ -20,24 +22,67 @@ class TelegramHttpApiClient : TelegramApiClient {
             return TelegramSendOutcome.PermanentClientError(400)
         }
 
+        val payload = SimpleJson.encode(
+            mapOf(
+                "chat_id" to targetChat,
+                "text" to text,
+            ),
+        ).toByteArray(Charsets.UTF_8)
+        return post(token, "sendMessage", "application/json; charset=UTF-8", payload, TIMEOUT_MS)
+    }
+
+    override fun sendDocument(
+        botToken: String,
+        chatId: String,
+        fileName: String,
+        bytes: ByteArray,
+        caption: String,
+        silent: Boolean,
+    ): TelegramSendOutcome {
+        val token = botToken.trim()
+        val targetChat = chatId.trim()
+        if (token.isEmpty() || targetChat.isEmpty()) {
+            return TelegramSendOutcome.PermanentClientError(400)
+        }
+        val boundary = "BearTime-${UUID.randomUUID()}"
+        val payload = MultipartBody.encode(
+            boundary = boundary,
+            fields = mapOf(
+                "chat_id" to targetChat,
+                "caption" to caption,
+                "disable_notification" to silent.toString(),
+            ),
+            fileField = "document",
+            fileName = fileName,
+            fileBytes = bytes,
+        )
+        return post(
+            token,
+            "sendDocument",
+            "multipart/form-data; boundary=$boundary",
+            payload,
+            UPLOAD_TIMEOUT_MS,
+        )
+    }
+
+    private fun post(
+        token: String,
+        method: String,
+        contentType: String,
+        payload: ByteArray,
+        readTimeoutMs: Int,
+    ): TelegramSendOutcome {
         var conn: HttpURLConnection? = null
         return try {
-            val url = URL("https://api.telegram.org/bot$token/sendMessage")
+            val url = URL("https://api.telegram.org/bot$token/$method")
             conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
                 connectTimeout = TIMEOUT_MS
-                readTimeout = TIMEOUT_MS
+                readTimeout = readTimeoutMs
                 doOutput = true
                 instanceFollowRedirects = false
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Content-Type", contentType)
             }
-
-            val payload = SimpleJson.encode(
-                mapOf(
-                    "chat_id" to targetChat,
-                    "text" to text,
-                ),
-            ).toByteArray(Charsets.UTF_8)
 
             conn.outputStream.use { out ->
                 out.write(payload)
@@ -182,7 +227,30 @@ class TelegramHttpApiClient : TelegramApiClient {
 
     companion object {
         private const val TIMEOUT_MS = 15_000
+        private const val UPLOAD_TIMEOUT_MS = 60_000
         private const val MAX_RESPONSE_CHARS = 128 * 1024
         private const val DEFAULT_RETRY_AFTER_SECONDS = 30L
+    }
+}
+
+internal object MultipartBody {
+    fun encode(
+        boundary: String,
+        fields: Map<String, String>,
+        fileField: String,
+        fileName: String,
+        fileBytes: ByteArray,
+    ): ByteArray {
+        val out = ByteArrayOutputStream(fileBytes.size + 1024)
+        fun text(value: String) = out.write(value.toByteArray(Charsets.UTF_8))
+        for ((name, value) in fields) {
+            text("--$boundary\r\nContent-Disposition: form-data; name=\"$name\"\r\n\r\n$value\r\n")
+        }
+        val safeName = fileName.replace(Regex("[\"\\\\\\r\\n]"), "_")
+        text("--$boundary\r\nContent-Disposition: form-data; name=\"$fileField\"; filename=\"$safeName\"\r\n")
+        text("Content-Type: application/zip\r\n\r\n")
+        out.write(fileBytes)
+        text("\r\n--$boundary--\r\n")
+        return out.toByteArray()
     }
 }

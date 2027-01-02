@@ -75,6 +75,31 @@ class TelegramDailySummaryWorker(
     }
 }
 
+/** Worker gửi bản sao lưu tiến độ mới nhất lúc 21:00. */
+class TelegramBackupWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : Worker(appContext, params) {
+    override fun doWork(): Result {
+        val decision = ProgressBackupDelivery.sendPending(
+            pendingStore = PendingBackupStore.of(applicationContext),
+            telegramStore = TelegramStore.getInstance(applicationContext),
+            apiClient = TelegramHttpApiClient(),
+        )
+        return when (decision) {
+            BackupSendDecision.DONE -> Result.success()
+            BackupSendDecision.RETRY -> Result.retry()
+            BackupSendDecision.SEND_NEWER -> {
+                TelegramWorkScheduler.scheduleBackup(
+                    applicationContext,
+                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                )
+                Result.success()
+            }
+        }
+    }
+}
+
 /**
  * Điều phối WorkManager cho hàng đợi gửi tin và lịch tóm tắt cuối ngày 21:00.
  *
@@ -85,6 +110,7 @@ class TelegramDailySummaryWorker(
 object TelegramWorkScheduler {
     private const val WORK_QUEUE = "beartime_telegram_queue"
     private const val WORK_DAILY_SUMMARY = "beartime_telegram_daily_summary"
+    private const val WORK_BACKUP = "beartime_telegram_backup"
 
     private fun networkConstraints(): Constraints = Constraints.Builder()
         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -182,9 +208,25 @@ object TelegramWorkScheduler {
         )
     }
 
+    /** Hẹn gửi bản sao lưu đang chờ vào 21:00 kế tiếp; đã hẹn rồi thì giữ nguyên lịch. */
+    fun scheduleBackup(
+        context: Context,
+        policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP,
+    ) {
+        val delayMs = DailySummarySchedulePolicy.computeNextTriggerDelayMs(System.currentTimeMillis())
+        val request = OneTimeWorkRequestBuilder<TelegramBackupWorker>()
+            .setConstraints(networkConstraints())
+            .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext)
+            .enqueueUniqueWork(WORK_BACKUP, policy, request)
+    }
+
     fun cancelAll(context: Context) {
         val wm = WorkManager.getInstance(context.applicationContext)
         wm.cancelUniqueWork(WORK_QUEUE)
+        wm.cancelUniqueWork(WORK_BACKUP)
         wm.cancelUniqueWork(WORK_DAILY_SUMMARY)
     }
 }

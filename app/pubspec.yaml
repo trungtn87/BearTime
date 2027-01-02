@@ -1,7 +1,7 @@
 name: beartime
 description: "Học tiếng Anh lớp 1-5 để đổi phút dùng điện thoại."
 publish_to: 'none'
-version: 0.1.0+3
+version: 0.1.0+4
 
 environment:
   sdk: ^3.14.0
