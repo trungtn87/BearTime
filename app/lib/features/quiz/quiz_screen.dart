@@ -54,6 +54,9 @@ class _QuizScreenState extends State<QuizScreen> {
   bool _launchingSession = false;
   final _nextLessonKey = GlobalKey();
   int? _scrolledGrade;
+
+  /// Các tuần bé đã bấm để mở ra hoặc thu lại, khác với mặc định.
+  final _toggledWeekIds = <String>{};
   String? _errorMessage;
 
   @override
@@ -146,10 +149,14 @@ class _QuizScreenState extends State<QuizScreen> {
     await _refreshCatalog(gradeOverride: grade);
   }
 
-  Future<void> _startLesson(StudyLesson lesson) async {
+  Future<void> _startLesson(
+    StudyLesson lesson, {
+    WeekProgress? testedWeek,
+  }) async {
     final repo = _repository;
     if (repo == null || _launchingSession) return;
     _launchingSession = true;
+    QuizExit? exit;
     try {
       final sessionItems = await repo.prepareSessionItems(lesson);
       if (sessionItems.isEmpty) return;
@@ -165,11 +172,12 @@ class _QuizScreenState extends State<QuizScreen> {
       );
 
       if (!mounted) return;
-      await Navigator.of(context).push<bool>(
+      exit = await Navigator.of(context).push<QuizExit>(
         MaterialPageRoute(
           settings: const RouteSettings(name: Routes.quizSession),
           builder: (_) => QuizSessionScreen(
             lesson: lesson,
+            weekTest: testedWeek == null ? null : _weekTestInfo(testedWeek),
             questions: questions,
             sessionId: sessionId,
             repository: repo,
@@ -186,6 +194,40 @@ class _QuizScreenState extends State<QuizScreen> {
     } finally {
       _launchingSession = false;
     }
+    if (!mounted) return;
+    switch (exit) {
+      case QuizExit.reviewWords:
+        await _startWrongBookReview(lesson.grade);
+      case QuizExit.retryTest when testedWeek != null:
+        await _startWeeklyTest(testedWeek);
+      case QuizExit.nextWeek:
+        setState(() => _scrolledGrade = null);
+      case _:
+        break;
+    }
+  }
+
+  WeekTestInfo _weekTestInfo(WeekProgress progress) {
+    final number = progress.week.number;
+    final weeks = _catalog?.weeks ?? const <WeekProgress>[];
+    final next = number < weeks.length ? weeks[number] : null;
+    return WeekTestInfo(
+      weekNumber: number,
+      grade: progress.week.grade,
+      // Tuần sau đã mở sẵn (thi lại cho vui) thì không báo "mở khóa" lần nữa.
+      unlocksWeekNumber: next == null || next.unlocked
+          ? null
+          : next.week.number,
+      isLastWeek: next == null,
+    );
+  }
+
+  Future<void> _startWeeklyTest(WeekProgress progress) async {
+    final repo = _repository;
+    if (repo == null) return;
+    final test = await repo.buildWeeklyTest(progress, random: widget.random);
+    if (test == null) return;
+    await _startLesson(test, testedWeek: progress);
   }
 
   Future<void> _startWrongBookReview(int grade) async {
@@ -273,15 +315,20 @@ class _QuizScreenState extends State<QuizScreen> {
 
     final lessons = catalog.currentGradeLessons;
     final policy = _repository?.rewardPolicy ?? const RewardPolicy();
-    // Bài tiếp theo: bài đầu tiên chưa từng đạt (dưới 2 sao).
-    final nextIndex = lessons.indexWhere(
-      (l) => (catalog.bestStars[l.id] ?? 0) < 2,
-    );
+    final currentWeek = catalog.weeks
+        .where((w) => w.unlocked && !w.passed)
+        .firstOrNull;
+    final nextLessonId = currentWeek == null
+        ? null
+        : _nextLessonId(catalog, currentWeek);
     final earnedStars = lessons.fold<int>(
       0,
       (sum, l) => sum + (catalog.bestStars[l.id] ?? 0),
     );
-    if (nextIndex > 0) _scrollToNextLessonOnce(catalog.selectedGrade);
+    if (currentWeek != null &&
+        nextLessonId != catalog.weeks.first.week.lessons.first.id) {
+      _scrollToNextLessonOnce(catalog.selectedGrade);
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -345,23 +392,20 @@ class _QuizScreenState extends State<QuizScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (catalog.wrongBookCountInGrade > 0) ...[
-                  _buildWrongBookPanel(catalog),
-                  const SizedBox(height: 8),
+                if (catalog.troubleWords.isNotEmpty) ...[
+                  _buildTroublePanel(catalog),
+                  const SizedBox(height: 12),
                 ],
-                for (var i = 0; i < lessons.length; i++)
-                  _LessonStop(
-                    key: i == nextIndex ? _nextLessonKey : null,
-                    lesson: lessons[i],
-                    index: i,
-                    count: lessons.length,
-                    stars: catalog.bestStars[lessons[i].id] ?? 0,
-                    isNext: i == nextIndex,
-                    priorCompletionsToday:
-                        catalog.todayCompletionCounts[lessons[i].id] ?? 0,
+                for (final progress in catalog.weeks) ...[
+                  ..._buildWeek(
+                    catalog: catalog,
+                    progress: progress,
+                    isCurrent: identical(progress, currentWeek),
+                    nextLessonId: nextLessonId,
                     policy: policy,
-                    onTap: () => _startLesson(lessons[i]),
                   ),
+                  const SizedBox(height: 12),
+                ],
               ],
             ),
           ),
@@ -370,7 +414,152 @@ class _QuizScreenState extends State<QuizScreen> {
     );
   }
 
-  Widget _buildWrongBookPanel(LessonCatalogSnapshot catalog) {
+  /// Bài nên học tiếp: bài chưa học bao giờ, rồi tới bài hôm nay chưa học.
+  /// Khi bài kiểm tra đã mở thì không chỉ vào bài nào nữa.
+  String? _nextLessonId(LessonCatalogSnapshot catalog, WeekProgress progress) {
+    if (progress.testOpen) return null;
+    final lessons = progress.week.lessons;
+    final next =
+        lessons
+            .where((l) => !progress.studiedLessonIds.contains(l.id))
+            .firstOrNull ??
+        lessons
+            .where((l) => (catalog.todayCompletionCounts[l.id] ?? 0) == 0)
+            .firstOrNull;
+    return next?.id;
+  }
+
+  List<Widget> _buildWeek({
+    required LessonCatalogSnapshot catalog,
+    required WeekProgress progress,
+    required bool isCurrent,
+    required String? nextLessonId,
+    required RewardPolicy policy,
+  }) {
+    final week = progress.week;
+    final openLessons = week.lessons.where(progress.isLessonOpen).toList();
+    final canToggle = !isCurrent && openLessons.isNotEmpty;
+    final expanded = isCurrent || _toggledWeekIds.contains(week.id);
+
+    return [
+      _WeekHeader(
+        key: Key('week_header_${week.number}'),
+        progress: progress,
+        isCurrent: isCurrent,
+        expanded: expanded,
+        maxDailySeconds: week.wordCount * policy.secondsPerCorrect,
+        onTap: canToggle
+            ? () => setState(() {
+                if (!_toggledWeekIds.remove(week.id)) {
+                  _toggledWeekIds.add(week.id);
+                }
+              })
+            : null,
+      ),
+      if (expanded) ...[
+        for (var i = 0; i < openLessons.length; i++)
+          _LessonStop(
+            key: openLessons[i].id == nextLessonId ? _nextLessonKey : null,
+            lesson: openLessons[i],
+            index: i,
+            count: openLessons.length,
+            stars: catalog.bestStars[openLessons[i].id] ?? 0,
+            isNext: openLessons[i].id == nextLessonId,
+            priorCompletionsToday:
+                catalog.todayCompletionCounts[openLessons[i].id] ?? 0,
+            policy: policy,
+            onTap: () => _startLesson(openLessons[i]),
+          ),
+        if (progress.unlocked) ...[
+          const SizedBox(height: 4),
+          KeyedSubtree(
+            key: isCurrent && progress.testOpen ? _nextLessonKey : null,
+            child: _buildTestPanel(progress, policy),
+          ),
+        ],
+      ],
+    ];
+  }
+
+  Widget _buildTestPanel(WeekProgress progress, RewardPolicy policy) {
+    final week = progress.week;
+    final wordCount = {
+      for (final lesson in week.lessons)
+        for (final item in lesson.items) item.id,
+    }.length;
+    final total = math.min(
+      _repository?.weekPolicy.testQuestionCount ?? wordCount,
+      wordCount,
+    );
+    final required = policy.requiredCorrectFor(total);
+    final lessonsLeft = week.lessons.length - progress.studiedLessonIds.length;
+    final daysLeft = progress.requiredStudyDays - progress.studyDays;
+    final open = progress.testOpen;
+    final missing = [
+      if (lessonsLeft > 0) 'học thêm $lessonsLeft bài mới',
+      if (daysLeft > 0) 'học thêm $daysLeft ngày',
+    ].join(' và ');
+
+    return KidPanel(
+      key: Key('week_test_${week.number}'),
+      color: open ? KidColors.honeyPale : KidColors.card,
+      edge: open ? KidColors.honeyDeep : KidColors.cardEdge,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              HoneyCell(
+                size: 64,
+                fill: progress.passed ? 1 : 0,
+                emptyColor: KidColors.card,
+                edgeColor: open ? KidColors.honeyDeep : const Color(0xFFA9CAD2),
+                child: Icon(
+                  progress.passed
+                      ? Icons.check_rounded
+                      : open
+                      ? Icons.edit_rounded
+                      : Icons.lock_rounded,
+                  color: open ? KidColors.ink : KidColors.inkSoft,
+                  size: 30,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Kiểm tra cuối tuần', style: KidType.display(19)),
+                    Text(
+                      open
+                          ? 'Đúng $required/$total câu là qua.'
+                          : 'Bé $missing để mở. '
+                                'Đúng $required/$total câu là qua.',
+                      style: KidType.body(14, color: KidColors.inkSoft),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (open) ...[
+            const SizedBox(height: 12),
+            ChunkyButton.label(
+              key: Key('week_test_button_${week.number}'),
+              onPressed: () => _startWeeklyTest(progress),
+              tone: progress.passed ? ChunkyTone.plain : ChunkyTone.honey,
+              label: progress.passed ? 'Làm lại cho vui' : 'Làm bài kiểm tra',
+              fontSize: 18,
+              minHeight: 52,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTroublePanel(LessonCatalogSnapshot catalog) {
+    final words = catalog.troubleWords;
     return KidPanel(
       color: KidColors.coralPale,
       edge: const Color(0xFFF3B4A9),
@@ -386,12 +575,17 @@ class _QuizScreenState extends State<QuizScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Sổ câu sai: ${catalog.wrongBookCountInGrade} từ cần ôn',
+                      'Từ hay sai: ${words.length} từ cần ôn',
                       style: KidType.display(18),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Đúng ngay lần đầu ở 2 phiên liên tiếp để đưa từ ra khỏi sổ.',
+                      [
+                        for (final word in words.take(3))
+                          word.wrongCount > 1
+                              ? '${word.item.enText} (sai ${word.wrongCount} lần)'
+                              : word.item.enText,
+                      ].join(', '),
                       style: KidType.body(14),
                     ),
                   ],
@@ -404,7 +598,7 @@ class _QuizScreenState extends State<QuizScreen> {
             key: const Key('wrong_book_review_button'),
             onPressed: () => _startWrongBookReview(catalog.selectedGrade),
             tone: ChunkyTone.coral,
-            label: 'Ôn sổ câu sai ngay',
+            label: 'Ôn từ hay sai',
             fontSize: 18,
             minHeight: 52,
           ),
@@ -470,6 +664,118 @@ class _BearMessage extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Thẻ đầu mỗi tuần: đang học, đã qua kiểm tra, hoặc còn khóa.
+class _WeekHeader extends StatelessWidget {
+  const _WeekHeader({
+    super.key,
+    required this.progress,
+    required this.isCurrent,
+    required this.expanded,
+    required this.maxDailySeconds,
+    required this.onTap,
+  });
+
+  final WeekProgress progress;
+  final bool isCurrent;
+  final bool expanded;
+  final int maxDailySeconds;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final week = progress.week;
+    final score = progress.bestPassedScore;
+    final studied = progress.studiedLessonIds.length;
+    final (color, edge) = isCurrent
+        ? (KidColors.honeyPale, KidColors.honeyDeep)
+        : progress.passed
+        ? (KidColors.leafPale, KidColors.leaf)
+        : (const Color(0xFFEEF4F5), KidColors.cardEdge);
+    final detail = isCurrent
+        ? 'Học $studied/${week.lessons.length} bài. Mỗi ngày kiếm được tới '
+              '${RewardPolicy.formatDurationVi(maxDailySeconds)}.'
+        : progress.passed
+        ? score == null
+              ? 'Đã qua kiểm tra'
+              : 'Đã qua kiểm tra, đúng ${score.correct}/${score.total} câu'
+        : 'Qua kiểm tra Tuần ${week.number - 1} để mở'
+              '${studied > 0 ? '. Có $studied bài đã học từ trước' : ''}';
+
+    return Semantics(
+      button: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: KidPanel(
+          color: color,
+          edge: edge,
+          padding: const EdgeInsets.fromLTRB(16, 12, 14, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Tuần ${week.number}', style: KidType.display(21)),
+                    Text(
+                      detail,
+                      style: KidType.body(14, color: KidColors.inkSoft),
+                    ),
+                    if (isCurrent) ...[
+                      const SizedBox(height: 8),
+                      _buildStudyDays(),
+                    ],
+                  ],
+                ),
+              ),
+              if (!isCurrent) ...[
+                const SizedBox(width: 8),
+                if (!progress.unlocked)
+                  const Icon(Icons.lock_rounded, color: KidColors.inkSoft),
+                if (onTap != null)
+                  Icon(
+                    expanded
+                        ? Icons.expand_less_rounded
+                        : Icons.expand_more_rounded,
+                    color: KidColors.ink,
+                    size: 30,
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStudyDays() {
+    final needed = progress.requiredStudyDays;
+    final done = math.min(progress.studyDays, needed);
+    return Wrap(
+      spacing: 5,
+      runSpacing: 4,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        for (var day = 1; day <= needed; day++)
+          HoneyCell(
+            size: 30,
+            fill: day <= done ? 1 : 0,
+            emptyColor: KidColors.card,
+            edgeColor: KidColors.honeyDeep,
+            child: day <= done
+                ? const Icon(Icons.check_rounded, size: 16)
+                : Text('$day', style: KidType.display(14)),
+          ),
+        const SizedBox(width: 2),
+        Text(
+          'Học $done/$needed ngày',
+          style: KidType.body(14, weight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
 }
 
 /// Một chặng trên đường mật ong: ô tổ ong nối với chặng trước và sau.

@@ -13,6 +13,7 @@ import '../database/beartime_database.dart';
 import '../guard/guard_bridge.dart';
 import '../guard/guard_state.dart';
 import '../policy/reward_policy.dart';
+import '../policy/week_policy.dart';
 import 'quiz_models.dart';
 import 'sm2.dart';
 
@@ -32,6 +33,48 @@ class UnitToggleValidationException implements Exception {
   String toString() => message;
 }
 
+/// Từ bé cần ôn: đang trong sổ câu sai, hoặc hay sai và đã đến hạn ôn lại.
+class TroubleWord {
+  const TroubleWord({required this.item, required this.wrongCount});
+
+  final LearningItem item;
+  final int wrongCount;
+}
+
+/// Tiến độ của một tuần học.
+class WeekProgress {
+  const WeekProgress({
+    required this.week,
+    required this.passed,
+    required this.unlocked,
+    required this.studiedLessonIds,
+    required this.studyDays,
+    required this.requiredStudyDays,
+    this.bestPassedScore,
+  });
+
+  final StudyWeek week;
+  final bool passed;
+  final bool unlocked;
+
+  /// Các bài bé từng học xong (có ít nhất một câu đúng).
+  final Set<String> studiedLessonIds;
+  final int studyDays;
+  final int requiredStudyDays;
+  final ({int correct, int total})? bestPassedScore;
+
+  bool get allLessonsStudied =>
+      week.lessons.every((l) => studiedLessonIds.contains(l.id));
+
+  bool get testOpen =>
+      passed ||
+      (unlocked && allLessonsStudied && studyDays >= requiredStudyDays);
+
+  /// Bài đã học từ trước luôn học lại được, kể cả khi tuần còn khóa.
+  bool isLessonOpen(StudyLesson lesson) =>
+      unlocked || studiedLessonIds.contains(lesson.id);
+}
+
 /// Ảnh chụp trạng thái để hiển thị màn hình chọn lớp và chọn bài.
 class LessonCatalogSnapshot {
   const LessonCatalogSnapshot({
@@ -42,6 +85,8 @@ class LessonCatalogSnapshot {
     required this.lessonsByGrade,
     required this.todayCompletionCounts,
     this.bestStars = const {},
+    this.weeks = const [],
+    this.troubleWords = const [],
     required this.wrongBookCountInGrade,
     required this.dueReviewCountInGrade,
     required this.guardDay,
@@ -56,6 +101,12 @@ class LessonCatalogSnapshot {
 
   /// Số sao cao nhất (1–3) bé từng đạt ở mỗi bài, tính trên mọi ngày.
   final Map<String, int> bestStars;
+
+  /// Các tuần của lớp đang chọn.
+  final List<WeekProgress> weeks;
+
+  /// Từ cần ôn của lớp đang chọn, sai nhiều nhất đứng trước.
+  final List<TroubleWord> troubleWords;
   final int wrongBookCountInGrade;
   final int dueReviewCountInGrade;
   final String guardDay;
@@ -93,15 +144,21 @@ class LearningRepository {
     required this._database,
     required this._importer,
     this.rewardPolicy = const RewardPolicy(),
+    this.weekPolicy = const WeekPolicy(),
     DateTime Function()? now,
   }) : _now = now ?? DateTime.now;
 
   static const _configSelectedGrade = 'selected_grade';
   static const configDisabledUnitIds = 'disabled_unit_ids';
 
+  /// Id các bài thuộc những tuần đã qua kiểm tra. Lưu theo bài chứ không theo tuần
+  /// để tiến độ không mất khi phụ huynh bật/tắt Unit làm đổi cách chia tuần.
+  static const configPassedLessonIds = 'week_test_passed_lesson_ids';
+
   final BearTimeDatabase _database;
   final LessonPackageImporter _importer;
   final RewardPolicy rewardPolicy;
+  final WeekPolicy weekPolicy;
   final DateTime Function() _now;
 
   final _inFlightSettlements = <String, Future<SessionSettlementResult>>{};
@@ -113,6 +170,7 @@ class LearningRepository {
   List<LearningItem> _enabledItems = const [];
   Map<String, LearningItem> _enabledItemById = const {};
   Map<int, List<StudyLesson>> _lessonsByGrade = const {};
+  Map<int, List<StudyWeek>> _weeksByGrade = const {};
 
   bool get isInitialized => _initialized;
 
@@ -227,10 +285,22 @@ class LearningRepository {
       for (final item in enabledItems) item.id: item,
     });
     _lessonsByGrade = LessonPlanner.buildLessonsByGrade(enabledUnits);
+    final wordsPerWeek = weekPolicy.wordsPerWeek(
+      rewardPolicy.secondsPerCorrect,
+    );
+    _weeksByGrade = {
+      for (final entry in _lessonsByGrade.entries)
+        entry.key: LessonPlanner.buildWeeks(
+          entry.value,
+          wordsPerWeek: wordsPerWeek,
+        ),
+    };
   }
 
-  Future<Set<String>> _readDisabledUnitIdsFromDb() async {
-    final raw = await _database.getConfig(configDisabledUnitIds);
+  Future<Set<String>> _readDisabledUnitIdsFromDb() async =>
+      _decodeIdSet(await _database.getConfig(configDisabledUnitIds));
+
+  static Set<String> _decodeIdSet(String? raw) {
     if (raw == null || raw.trim().isEmpty) return const {};
     try {
       final decoded = jsonDecode(raw);
@@ -241,7 +311,7 @@ class LearningRepository {
         });
       }
     } catch (_) {
-      // Bỏ qua JSON lỗi để mặc định bật hết các Unit.
+      // Bỏ qua JSON lỗi: coi như chưa lưu gì.
     }
     return const {};
   }
@@ -363,6 +433,8 @@ class LearningRepository {
     final completionCounts = await getTodayCompletionCounts(guardDay);
     final bestStars = await getBestStars(selectedGrade);
     final wrongItems = await getWrongBookItems(grade: selectedGrade);
+    final weeks = await getWeekProgress(selectedGrade);
+    final troubleWords = await getTroubleWords(selectedGrade);
     final dueCount = await getDueReviewCount(grade: selectedGrade);
 
     return LessonCatalogSnapshot(
@@ -373,6 +445,8 @@ class LearningRepository {
       lessonsByGrade: _lessonsByGrade,
       todayCompletionCounts: completionCounts,
       bestStars: bestStars,
+      weeks: weeks,
+      troubleWords: troubleWords,
       wrongBookCountInGrade: wrongItems.length,
       dueReviewCountInGrade: dueCount,
       guardDay: guardDay,
@@ -397,6 +471,110 @@ class LearningRepository {
       if (stars > (result[lessonId] ?? 0)) result[lessonId] = stars;
     }
     return result;
+  }
+
+  /// Tiến độ từng tuần của [grade], tính từ lịch sử phiên học sẵn có.
+  Future<List<WeekProgress>> getWeekProgress(int grade) async {
+    await _ensureInitialized();
+    final weeks = _weeksByGrade[grade] ?? const <StudyWeek>[];
+    if (weeks.isEmpty) return const [];
+
+    final passedIds = _decodeIdSet(
+      await _database.getConfig(configPassedLessonIds),
+    );
+    final rows = await _database.db.query(
+      BearTimeDatabase.tableStudySessions,
+      columns: [
+        'lesson_id',
+        'guard_day',
+        'total_questions',
+        'first_try_correct',
+        'passed',
+      ],
+      where: 'grade = ? AND first_try_correct > 0',
+      whereArgs: [grade],
+    );
+    final daysByLesson = <String, Set<String>>{};
+    final bestScores = <String, ({int correct, int total})>{};
+    for (final row in rows) {
+      final lessonId = row['lesson_id']! as String;
+      daysByLesson
+          .putIfAbsent(lessonId, () => <String>{})
+          .add(row['guard_day']! as String);
+      if (row['passed'] != 1) continue;
+      final score = (
+        correct: (row['first_try_correct']! as num).toInt(),
+        total: (row['total_questions']! as num).toInt(),
+      );
+      if (score.correct > (bestScores[lessonId]?.correct ?? 0)) {
+        bestScores[lessonId] = score;
+      }
+    }
+
+    final result = <WeekProgress>[];
+    for (final week in weeks) {
+      final passed = week.lessons.every((l) => passedIds.contains(l.id));
+      result.add(
+        WeekProgress(
+          week: week,
+          passed: passed,
+          unlocked: passed || result.isEmpty || result.last.passed,
+          studiedLessonIds: {
+            for (final l in week.lessons)
+              if (daysByLesson.containsKey(l.id)) l.id,
+          },
+          studyDays: {for (final l in week.lessons) ...?daysByLesson[l.id]}
+              .length,
+          requiredStudyDays: weekPolicy.studyDaysBeforeTest,
+          bestPassedScore: bestScores[week.id],
+        ),
+      );
+    }
+    return result;
+  }
+
+  /// Ra đề kiểm tra cuối tuần, hoặc `null` khi chưa đủ điều kiện mở.
+  ///
+  /// Tối đa nửa đề là từ bé đang sai hoặc hay sai, phần còn lại rải đều các bài.
+  Future<StudyLesson?> buildWeeklyTest(
+    WeekProgress progress, {
+    Random? random,
+  }) async {
+    if (!progress.testOpen) return null;
+    final rng = random ?? Random();
+    final week = progress.week;
+    final pools = [
+      for (final lesson in week.lessons) [...lesson.items]..shuffle(rng),
+    ];
+    final wordById = {
+      for (final pool in pools)
+        for (final item in pool) item.id: item,
+    };
+    final size = min(weekPolicy.testQuestionCount, wordById.length);
+    final reviews = await getReviewRecordsByItemIds(wordById.keys);
+    final trouble = [
+      for (final r in reviews.values)
+        if (r.inWrongBook || r.totalWrongCount >= weekPolicy.oftenWrongCount) r,
+    ]..sort((a, b) => b.totalWrongCount.compareTo(a.totalWrongCount));
+
+    final chosen = <String>{for (final r in trouble.take(size ~/ 2)) r.itemId};
+    for (var turn = 0; chosen.length < size; turn++) {
+      final pool = pools[turn % pools.length];
+      while (pool.isNotEmpty && !chosen.add(pool.removeLast().id)) {}
+    }
+
+    return StudyLesson(
+      id: week.id,
+      grade: week.grade,
+      indexInGrade: 0,
+      title: 'Kiểm tra Tuần ${week.number} (Lớp ${week.grade})',
+      subtitle: '$size câu',
+      unitIds: const [],
+      items: List.unmodifiable(
+        [for (final id in chosen) wordById[id]!]..shuffle(rng),
+      ),
+      testedLessonIds: [for (final l in week.lessons) l.id],
+    );
   }
 
   Future<Map<String, int>> getTodayCompletionCounts(String guardDay) async {
@@ -456,6 +634,33 @@ class LearningRepository {
     ];
   }
 
+  /// Từ cần ôn của [grade]: mọi từ trong sổ câu sai, rồi tới từ đã ra khỏi sổ
+  /// nhưng từng sai nhiều lần và đã đến hạn ôn theo SM-2.
+  Future<List<TroubleWord>> getTroubleWords(int grade) async {
+    await _ensureInitialized();
+    final rows = await _database.db.rawQuery(
+      '''
+      SELECT li.id, rs.total_wrong_count
+      FROM ${BearTimeDatabase.tableReviewState} rs
+      INNER JOIN ${BearTimeDatabase.tableLearningItems} li ON li.id = rs.item_id
+      WHERE li.grade = ?
+        AND (rs.in_wrong_book = 1
+          OR (rs.total_wrong_count >= ? AND rs.due_at_ms <= ?))
+      ORDER BY rs.in_wrong_book DESC, rs.total_wrong_count DESC,
+        rs.due_at_ms ASC, li.id ASC
+      ''',
+      [grade, weekPolicy.oftenWrongCount, _now().millisecondsSinceEpoch],
+    );
+    return [
+      for (final row in rows)
+        if (_enabledItemById[row['id']! as String] case final item?)
+          TroubleWord(
+            item: item,
+            wrongCount: (row['total_wrong_count']! as num).toInt(),
+          ),
+    ];
+  }
+
   Future<int> getDueReviewCount({int? grade}) async {
     await _ensureInitialized();
     final nowMs = _now().millisecondsSinceEpoch;
@@ -476,10 +681,12 @@ class LearningRepository {
     return count;
   }
 
-  /// Tạo một bài "Ôn sổ câu sai" gồm 6–8 từ cho lớp [grade] (chỉ từ thuộc Unit đang bật).
+  /// Tạo một bài "Ôn từ hay sai" gồm 6–8 từ cho lớp [grade] (chỉ từ thuộc Unit đang bật).
   Future<StudyLesson?> buildWrongBookLesson(int grade) async {
     await _ensureInitialized();
-    final wrongItems = await getWrongBookItems(grade: grade);
+    final wrongItems = [
+      for (final word in await getTroubleWords(grade)) word.item,
+    ];
     if (wrongItems.isEmpty) return null;
 
     final chosen = <LearningItem>[];
@@ -493,7 +700,13 @@ class LearningRepository {
     }
 
     if (chosen.length < LessonPlanner.minLessonSize) {
-      final gradeItems = _enabledItems.where((i) => i.grade == grade).toList();
+      // Chỉ bù bằng từ ở những bài bé được phép học, không lấy từ tuần còn khóa.
+      final gradeItems = {
+        for (final progress in await getWeekProgress(grade))
+          for (final lesson in progress.week.lessons)
+            if (progress.isLessonOpen(lesson))
+              for (final item in lesson.items) item.id: item,
+      }.values.toList();
       final reviews = await getReviewRecordsByItemIds(
         gradeItems.map((i) => i.id),
       );
@@ -522,7 +735,7 @@ class LearningRepository {
       id: 'review_wrong_g$grade',
       grade: grade,
       indexInGrade: 0,
-      title: 'Ôn sổ câu sai (Lớp $grade)',
+      title: 'Ôn từ hay sai (Lớp $grade)',
       subtitle:
           '${wrongItems.length} từ cần nhớ lại • phiên ${chosen.length} câu',
       unitIds: const [],
@@ -534,6 +747,7 @@ class LearningRepository {
   /// Chọn và sắp xếp 6–8 từ cho một phiên học, ưu tiên từ trong Sổ câu sai và đến hạn SM-2.
   Future<List<LearningItem>> prepareSessionItems(StudyLesson lesson) async {
     await _ensureInitialized();
+    if (lesson.isWeeklyTest) return lesson.items;
     final now = _now();
     final baseItems = [...lesson.items];
     final baseIds = {for (final item in baseItems) item.id};
@@ -903,6 +1117,25 @@ class LearningRepository {
         'reward_seconds_awarded': rewardSecondsAwarded,
         'reward_reason': rewardReasonOverride ?? decision.reason.name,
       }, conflictAlgorithm: ConflictAlgorithm.abort);
+
+      if (lesson.isWeeklyTest && decision.passed) {
+        final stored = await txn.query(
+          BearTimeDatabase.tableAppConfig,
+          columns: ['value'],
+          where: 'key = ?',
+          whereArgs: [configPassedLessonIds],
+        );
+        final passedIds = {
+          if (stored.isNotEmpty)
+            ..._decodeIdSet(stored.first['value'] as String),
+          ...lesson.testedLessonIds,
+        };
+        await txn.insert(BearTimeDatabase.tableAppConfig, {
+          'key': configPassedLessonIds,
+          'value': jsonEncode(passedIds.toList()..sort()),
+          'updated_at_ms': completedAt.millisecondsSinceEpoch,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
 
       for (final attempt in attempts) {
         final rows = await txn.query(
