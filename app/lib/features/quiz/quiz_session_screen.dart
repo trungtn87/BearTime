@@ -250,6 +250,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
 
     // Chụp sẵn dữ liệu cần báo cáo Telegram trước khi await để không đọc `widget` sau `dispose`.
     final parent = widget.parent;
+    final repository = widget.repository;
     final lessonTitle = widget.lesson.title;
     final isWeekTest = widget.weekTest != null;
     final itemTextById = {
@@ -284,7 +285,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
             itemTextById: itemTextById,
             attempts: attemptsSnapshot,
             now: nowFn(),
-          ),
+          ).then((_) => _queueDailyBackup(parent, repository)),
         );
       }
 
@@ -315,6 +316,21 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     } catch (_) {
       // Chỉ để hiển thị thêm; kết quả đã lưu xong nên không báo lỗi.
       return const {};
+    }
+  }
+
+  static Future<void> _queueDailyBackup(
+    ParentBridge parent,
+    LearningRepository repository,
+  ) async {
+    try {
+      final backup = await repository.exportProgress();
+      await parent.queueDailyBackup(
+        fileName: backup.fileName,
+        bytes: backup.toBytes(),
+      );
+    } catch (_) {
+      // Sao lưu lỗi không được ảnh hưởng buổi học; buổi sau sẽ tạo lại bản đầy đủ.
     }
   }
 

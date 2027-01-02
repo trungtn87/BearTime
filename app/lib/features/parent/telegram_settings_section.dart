@@ -147,6 +147,7 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
     bool? sendDailySummary,
     bool? alertWrongPin,
     bool? notifyParentLogin,
+    bool? sendBackup,
     bool resumePaused = true,
   }) async {
     if (_busy) return;
@@ -166,6 +167,7 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
         sendDailySummary: sendDailySummary ?? _config.sendDailySummary,
         alertWrongPin: alertWrongPin ?? _config.alertWrongPin,
         notifyParentLogin: notifyParentLogin ?? _config.notifyParentLogin,
+        sendBackup: sendBackup ?? _config.sendBackup,
         resumePaused: resumePaused,
       );
       if (!mounted) return;
@@ -388,6 +390,19 @@ class _TelegramSettingsSectionState extends State<TelegramSettingsSection> {
                         sendDailySummary: val,
                         resumePaused: false,
                       ),
+              ),
+              SwitchListTile(
+                key: const Key('telegram_backup_switch'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Gửi bản sao lưu tiến độ (21:00)'),
+                subtitle: const Text(
+                  'Ngày nào bé có học thì gửi file mới nhất, không kêu chuông',
+                ),
+                value: _config.sendBackup,
+                onChanged: _busy
+                    ? null
+                    : (val) =>
+                          _saveConfig(sendBackup: val, resumePaused: false),
               ),
               SwitchListTile(
                 key: const Key('telegram_wrong_pin_switch'),

@@ -10,6 +10,7 @@ import '../../core/guard/guard_state.dart';
 import '../../core/learning/learning_repository.dart';
 import '../../core/parent/parent_bridge.dart';
 import '../../core/policy/reward_policy.dart';
+import 'backup_section.dart';
 import 'telegram_settings_section.dart';
 import 'uninstall_guard_section.dart';
 import 'unit_management_section.dart';
@@ -141,7 +142,10 @@ class _ParentScreenState extends State<ParentScreen>
     } catch (_) {}
   }
 
-  Future<String?> _pickZipFileWithExemption() async {
+  Future<String?> _pickZipFileWithExemption() =>
+      _runWithFilePicker(widget.parent.pickZipFile);
+
+  Future<T?> _runWithFilePicker<T>(Future<T?> Function() action) async {
     if (!_unlocked) return null;
     final info = await widget.parent.beginFilePick();
     _isPickingFile = true;
@@ -152,7 +156,7 @@ class _ParentScreenState extends State<ParentScreen>
     });
 
     try {
-      return await widget.parent.pickZipFile();
+      return await action();
     } finally {
       _filePickExpiryTimer?.cancel();
       _filePickExpiryTimer = null;
@@ -899,6 +903,18 @@ class _ParentScreenState extends State<ParentScreen>
             pickZipFileWithExemption: _pickZipFileWithExemption,
             downloader: widget.zipDownloader,
             onImportCommitted: () {
+              if (!mounted) return;
+              setState(() {
+                _catalogRefreshVersion += 1;
+              });
+            },
+          ),
+          const SizedBox(height: 16),
+          BackupSection(
+            repository: _repository ?? widget.repository,
+            parent: widget.parent,
+            runWithFilePicker: _runWithFilePicker,
+            onRestored: () {
               if (!mounted) return;
               setState(() {
                 _catalogRefreshVersion += 1;

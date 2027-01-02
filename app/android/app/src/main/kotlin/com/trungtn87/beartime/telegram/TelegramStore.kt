@@ -32,6 +32,7 @@ private class SharedPrefsTelegramBackend(
             sendDailySummary = prefs.getBoolean(KEY_SEND_DAILY_SUMMARY, false),
             alertWrongPin = prefs.getBoolean(KEY_ALERT_WRONG_PIN, true),
             notifyParentLogin = prefs.getBoolean(KEY_NOTIFY_PARENT_LOGIN, true),
+            sendBackup = prefs.getBoolean(KEY_SEND_BACKUP, true),
             hasCompletedInitialTest = prefs.getBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, false),
             pausedError = prefs.getString(KEY_PAUSED_ERROR, null)?.takeIf { it.isNotBlank() },
             pausedErrorCode = if (prefs.contains(KEY_PAUSED_ERROR_CODE)) {
@@ -63,6 +64,7 @@ private class SharedPrefsTelegramBackend(
             .putBoolean(KEY_SEND_DAILY_SUMMARY, data.config.sendDailySummary)
             .putBoolean(KEY_ALERT_WRONG_PIN, data.config.alertWrongPin)
             .putBoolean(KEY_NOTIFY_PARENT_LOGIN, data.config.notifyParentLogin)
+            .putBoolean(KEY_SEND_BACKUP, data.config.sendBackup)
             .putBoolean(KEY_HAS_COMPLETED_INITIAL_TEST, data.config.hasCompletedInitialTest)
             .putString(KEY_QUEUE_JSON, encodeQueue(data.queue))
             .putString(KEY_DEDUPE_JSON, SimpleJson.encode(data.knownDedupeKeys))
@@ -174,6 +176,7 @@ private class SharedPrefsTelegramBackend(
         private const val KEY_SEND_DAILY_SUMMARY = "send_daily_summary"
         private const val KEY_ALERT_WRONG_PIN = "alert_wrong_pin"
         private const val KEY_NOTIFY_PARENT_LOGIN = "notify_parent_login"
+        private const val KEY_SEND_BACKUP = "send_backup"
         private const val KEY_HAS_COMPLETED_INITIAL_TEST = "has_completed_initial_test"
         private const val KEY_PAUSED_ERROR = "paused_error"
         private const val KEY_PAUSED_ERROR_CODE = "paused_error_code"
@@ -287,6 +290,7 @@ class TelegramStore internal constructor(
             "sendDailySummary" to cfg.sendDailySummary,
             "alertWrongPin" to cfg.alertWrongPin,
             "notifyParentLogin" to cfg.notifyParentLogin,
+            "sendBackup" to cfg.sendBackup,
             "pausedError" to (cfg.pausedError ?: ""),
             "pendingQueueCount" to data.queue.size,
         )
@@ -299,6 +303,7 @@ class TelegramStore internal constructor(
         sendDailySummary: Boolean? = null,
         alertWrongPin: Boolean? = null,
         notifyParentLogin: Boolean? = null,
+        sendBackup: Boolean? = null,
         resumePaused: Boolean = true,
     ): TelegramConfig = synchronized(lock) {
         val current = readLocked()
@@ -316,6 +321,7 @@ class TelegramStore internal constructor(
             sendDailySummary = nextDailyEnabled,
             alertWrongPin = alertWrongPin ?: oldCfg.alertWrongPin,
             notifyParentLogin = notifyParentLogin ?: oldCfg.notifyParentLogin,
+            sendBackup = sendBackup ?: oldCfg.sendBackup,
             pausedError = if (shouldClearPause) null else oldCfg.pausedError,
             pausedErrorCode = if (shouldClearPause) null else oldCfg.pausedErrorCode,
         )

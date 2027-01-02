@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:beartime/core/backup/progress_backup.dart';
 import 'package:beartime/core/content/lesson_package_importer.dart';
 import 'package:beartime/core/database/beartime_database.dart';
 import 'package:beartime/core/guard/guard_state.dart';
@@ -129,6 +130,11 @@ void main() {
 
       expect(parent.recordedSessions, hasLength(1));
       expect(parent.recordedSessions.single.sessionId, 'sess_tg_1');
+      // Buổi học vừa xong phải nằm trong bản sao lưu chờ gửi tối nay, dù báo cáo lỗi kênh.
+      expect(
+        ProgressBackup.parse(parent.queuedBackups.single).sessions.single['id'],
+        'sess_tg_1',
+      );
       expect(find.text('+${questions.length * 2} phút'), findsOneWidget);
     },
   );

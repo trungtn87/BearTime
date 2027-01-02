@@ -93,6 +93,7 @@ class TelegramConfigSnapshot {
     this.sendDailySummary = false,
     this.alertWrongPin = true,
     this.notifyParentLogin = true,
+    this.sendBackup = true,
     this.pausedError = '',
     this.pendingQueueCount = 0,
   });
@@ -107,6 +108,7 @@ class TelegramConfigSnapshot {
         sendDailySummary: (map['sendDailySummary'] as bool?) ?? false,
         alertWrongPin: (map['alertWrongPin'] as bool?) ?? true,
         notifyParentLogin: (map['notifyParentLogin'] as bool?) ?? true,
+        sendBackup: (map['sendBackup'] as bool?) ?? true,
         pausedError: (map['pausedError'] as String?) ?? '',
         pendingQueueCount: ((map['pendingQueueCount'] as num?) ?? 0).toInt(),
       );
@@ -119,6 +121,7 @@ class TelegramConfigSnapshot {
   final bool sendDailySummary;
   final bool alertWrongPin;
   final bool notifyParentLogin;
+  final bool sendBackup;
   final String pausedError;
   final int pendingQueueCount;
 }
@@ -225,6 +228,24 @@ abstract interface class ParentBridge {
   /// Mở trình chọn file `ACTION_OPEN_DOCUMENT` và trả về đường dẫn file `.zip` tạm (hoặc `null` nếu hủy).
   Future<String?> pickZipFile();
 
+  /// Mở trình lưu file `ACTION_CREATE_DOCUMENT`; trả `false` nếu phụ huynh hủy.
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required Uint8List bytes,
+  });
+
+  /// Gửi ngay bản sao lưu vào Telegram của phụ huynh (cần đã mở khóa PIN).
+  Future<void> sendBackupToTelegram({
+    required String fileName,
+    required Uint8List bytes,
+  });
+
+  /// Để dành bản sao lưu mới nhất, Kotlin tự gửi lúc 21:00 nếu Telegram đang bật.
+  Future<void> queueDailyBackup({
+    required String fileName,
+    required Uint8List bytes,
+  });
+
   Future<TelegramConfigSnapshot> getTelegramConfig();
 
   Future<TelegramConfigSnapshot> saveTelegramConfig({
@@ -234,6 +255,7 @@ abstract interface class ParentBridge {
     bool? sendDailySummary,
     bool? alertWrongPin,
     bool? notifyParentLogin,
+    bool? sendBackup,
     bool resumePaused = true,
   });
 
@@ -329,6 +351,40 @@ class ChannelParentBridge implements ParentBridge {
   }
 
   @override
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final saved = await _channel.invokeMethod<bool>('saveBackupFile', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+    return saved ?? false;
+  }
+
+  @override
+  Future<void> sendBackupToTelegram({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    await _channel.invokeMethod<Object?>('sendBackupToTelegram', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+  }
+
+  @override
+  Future<void> queueDailyBackup({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    await _channel.invokeMethod<Object?>('queueDailyBackup', {
+      'fileName': fileName,
+      'bytes': bytes,
+    });
+  }
+
+  @override
   Future<TelegramConfigSnapshot> getTelegramConfig() async {
     final map = await _channel.invokeMapMethod<Object?, Object?>(
       'getTelegramConfig',
@@ -344,6 +400,7 @@ class ChannelParentBridge implements ParentBridge {
     bool? sendDailySummary,
     bool? alertWrongPin,
     bool? notifyParentLogin,
+    bool? sendBackup,
     bool resumePaused = true,
   }) async {
     final args = <String, Object?>{'resumePaused': resumePaused};
@@ -364,6 +421,9 @@ class ChannelParentBridge implements ParentBridge {
     }
     if (notifyParentLogin != null) {
       args['notifyParentLogin'] = notifyParentLogin;
+    }
+    if (sendBackup != null) {
+      args['sendBackup'] = sendBackup;
     }
     final map = await _channel.invokeMapMethod<Object?, Object?>(
       'saveTelegramConfig',

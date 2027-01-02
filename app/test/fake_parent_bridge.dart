@@ -26,6 +26,11 @@ class FakeParentBridge implements ParentBridge {
   bool _sendDailySummary = false;
   bool _alertWrongPin = true;
   bool _notifyParentLogin = true;
+  bool _sendBackup = true;
+  bool saveBackupCancelled = false;
+  final savedBackups = <Uint8List>[];
+  final telegramBackups = <Uint8List>[];
+  final queuedBackups = <Uint8List>[];
   bool _hasCompletedInitialTest = false;
   String pausedTelegramError = '';
   int pendingTelegramQueue = 0;
@@ -205,6 +210,32 @@ class FakeParentBridge implements ParentBridge {
     return nextPickedZipPath;
   }
 
+  @override
+  Future<bool> saveBackupFile({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    if (saveBackupCancelled) return false;
+    savedBackups.add(bytes);
+    return true;
+  }
+
+  @override
+  Future<void> sendBackupToTelegram({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    telegramBackups.add(bytes);
+  }
+
+  @override
+  Future<void> queueDailyBackup({
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    queuedBackups.add(bytes);
+  }
+
   TelegramConfigSnapshot _telegramSnapshot() {
     final masked = _botToken.isEmpty
         ? ''
@@ -220,6 +251,7 @@ class FakeParentBridge implements ParentBridge {
       sendDailySummary: _sendDailySummary,
       alertWrongPin: _alertWrongPin,
       notifyParentLogin: _notifyParentLogin,
+      sendBackup: _sendBackup,
       pausedError: pausedTelegramError,
       pendingQueueCount: pendingTelegramQueue,
     );
@@ -237,6 +269,7 @@ class FakeParentBridge implements ParentBridge {
     bool? sendDailySummary,
     bool? alertWrongPin,
     bool? notifyParentLogin,
+    bool? sendBackup,
     bool resumePaused = true,
   }) async {
     final credentialsChanged =
@@ -257,6 +290,7 @@ class FakeParentBridge implements ParentBridge {
     if (sendDailySummary != null) _sendDailySummary = sendDailySummary;
     if (alertWrongPin != null) _alertWrongPin = alertWrongPin;
     if (notifyParentLogin != null) _notifyParentLogin = notifyParentLogin;
+    if (sendBackup != null) _sendBackup = sendBackup;
     return _telegramSnapshot();
   }
 
