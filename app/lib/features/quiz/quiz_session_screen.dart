@@ -15,6 +15,26 @@ import '../kid_ui/bear.dart';
 import '../kid_ui/kid_theme.dart';
 import '../kid_ui/scene.dart';
 
+/// Việc bé chọn làm tiếp khi rời màn hình kết quả.
+enum QuizExit { chooseLesson, reviewWords, retryTest, nextWeek }
+
+/// Thông tin tuần khi phiên này là bài kiểm tra cuối tuần.
+class WeekTestInfo {
+  const WeekTestInfo({
+    required this.weekNumber,
+    required this.grade,
+    required this.unlocksWeekNumber,
+    required this.isLastWeek,
+  });
+
+  final int weekNumber;
+  final int grade;
+
+  /// Tuần sẽ mở khóa nếu qua; `null` khi không còn tuần nào đang khóa kế tiếp.
+  final int? unlocksWeekNumber;
+  final bool isLastWeek;
+}
+
 /// Màn hình làm bài học 6–8 câu trộn 3 dạng (Nghe và chọn, Ghép chữ, Điền từ vào câu)
 /// và màn hình tổng kết cộng phút cuối phiên.
 class QuizSessionScreen extends StatefulWidget {
@@ -27,6 +47,7 @@ class QuizSessionScreen extends StatefulWidget {
     required this.guard,
     this.parent,
     required this.audioPlayer,
+    this.weekTest,
     this._now,
   });
 
@@ -37,6 +58,7 @@ class QuizSessionScreen extends StatefulWidget {
   final GuardBridge guard;
   final ParentBridge? parent;
   final LessonAudioPlayer audioPlayer;
+  final WeekTestInfo? weekTest;
   final DateTime Function()? _now;
 
   DateTime _currentTime() => (_now ?? DateTime.now)();
@@ -64,6 +86,9 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
   bool _settling = false;
   SessionSettlementResult? _settlement;
   String? _settlementError;
+
+  /// Tổng số lần sai từ trước tới nay, chỉ đọc cho bài kiểm tra cuối tuần.
+  Map<String, int> _wrongCounts = const {};
 
   QuizQuestion get _currentQuestion => widget.questions[_currentIndex];
 
@@ -226,6 +251,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     // Chụp sẵn dữ liệu cần báo cáo Telegram trước khi await để không đọc `widget` sau `dispose`.
     final parent = widget.parent;
     final lessonTitle = widget.lesson.title;
+    final isWeekTest = widget.weekTest != null;
     final itemTextById = {
       for (final q in widget.questions) q.item.id: q.item.enText,
     };
@@ -250,7 +276,11 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
           _sendTelegramSessionReport(
             parent: parent,
             result: result,
-            lessonTitle: lessonTitle,
+            lessonTitle: !isWeekTest
+                ? lessonTitle
+                : result.decision.passed
+                ? '$lessonTitle: đã qua'
+                : '$lessonTitle: chưa qua',
             itemTextById: itemTextById,
             attempts: attemptsSnapshot,
             now: nowFn(),
@@ -258,9 +288,13 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         );
       }
 
+      final wrongCounts = isWeekTest
+          ? await _loadWrongCounts(itemTextById.keys)
+          : const <String, int>{};
       if (!mounted) return;
       setState(() {
         _settling = false;
+        _wrongCounts = wrongCounts;
         _settlement = result;
       });
     } catch (error) {
@@ -269,6 +303,18 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         _settling = false;
         _settlementError = 'Không lưu được kết quả học tập: $error';
       });
+    }
+  }
+
+  Future<Map<String, int>> _loadWrongCounts(Iterable<String> itemIds) async {
+    try {
+      final records = await widget.repository.getReviewRecordsByItemIds(
+        itemIds,
+      );
+      return records.map((id, r) => MapEntry(id, r.totalWrongCount));
+    } catch (_) {
+      // Chỉ để hiển thị thêm; kết quả đã lưu xong nên không báo lỗi.
+      return const {};
     }
   }
 
@@ -361,7 +407,11 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         child: Scaffold(
           appBar: AppBar(
             title: Text(
-              _finished ? 'Kết quả học bài' : widget.lesson.title,
+              !_finished
+                  ? widget.lesson.title
+                  : widget.weekTest == null
+                  ? 'Kết quả học bài'
+                  : 'Kết quả kiểm tra',
               overflow: TextOverflow.ellipsis,
               style: KidType.display(18),
             ),
@@ -408,19 +458,29 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
       child: Row(
         children: [
           Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Row(
-                children: [
-                  for (var i = 0; i < total; i++)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 3),
-                      child: _buildProgressCell(i),
+            // Bài kiểm tra 20 câu thì xếp ô thành nhiều hàng cho khỏi bé tí.
+            child: total > 10
+                ? Wrap(
+                    spacing: 3,
+                    runSpacing: 3,
+                    children: [
+                      for (var i = 0; i < total; i++)
+                        _buildProgressCell(i, size: 21),
+                    ],
+                  )
+                : FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < total; i++)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 3),
+                            child: _buildProgressCell(i),
+                          ),
+                      ],
                     ),
-                ],
-              ),
-            ),
+                  ),
           ),
           const SizedBox(width: 10),
           Column(
@@ -445,7 +505,7 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     );
   }
 
-  Widget _buildProgressCell(int i) {
+  Widget _buildProgressCell(int i, {double size = 30}) {
     final attempt = i < _attempts.length ? _attempts[i] : null;
     final (face, edge, icon) = attempt == null
         ? (
@@ -457,10 +517,12 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         ? (KidColors.honey, KidColors.honeyDeep, Icons.check_rounded)
         : (KidColors.coralPale, KidColors.coral, Icons.close_rounded);
     return HoneyCell(
-      size: 30,
+      size: size,
       emptyColor: face,
       edgeColor: edge,
-      child: icon == null ? null : Icon(icon, size: 16, color: KidColors.ink),
+      child: icon == null
+          ? null
+          : Icon(icon, size: size * 0.53, color: KidColors.ink),
     );
   }
 
@@ -872,6 +934,11 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
         settlement.walletError && !settlement.canRetryCredit;
     final walletLabel = settlement.updatedGuardState?.remainingLabel;
 
+    final weekTest = widget.weekTest;
+    if (weekTest != null && !settlement.walletError) {
+      return _buildTestSummary(weekTest, settlement);
+    }
+
     return _buildSummaryLayout(
       isDay: !isRetryableWalletError,
       mood: isRetryableWalletError
@@ -906,6 +973,76 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     );
   }
 
+  /// Kết quả bài kiểm tra cuối tuần: nói trước hết là đã qua hay chưa.
+  Widget _buildTestSummary(
+    WeekTestInfo info,
+    SessionSettlementResult settlement,
+  ) {
+    final decision = settlement.decision;
+    final policy = widget.repository.rewardPolicy;
+    final required = policy.requiredCorrectFor(decision.totalQuestions);
+    final next = info.unlocksWeekNumber;
+    final earned =
+        '+${RewardPolicy.formatDurationVi(settlement.creditedSeconds)}';
+    // Làm lại trong ngày được ít phút hơn: nói rõ để bé không thắc mắc.
+    final repeatNote = switch (decision.reason) {
+      RewardReason.reducedByRepeat =>
+        ' Làm lại lần 2 trong ngày nên được 30% số phút.',
+      RewardReason.repeatLimitReached =>
+        ' Từ lần thứ 3 trong ngày không được thêm phút.',
+      _ => '',
+    };
+
+    return _buildSummaryLayout(
+      isDay: true,
+      mood: decision.passed ? BearMood.cheer : BearMood.thinking,
+      stars: policy.starsFor(
+        firstTryCorrect: decision.firstTryCorrect,
+        totalQuestions: decision.totalQuestions,
+      ),
+      celebrate: decision.passed,
+      headline: !decision.passed
+          ? 'Chưa qua, cố thêm nhé!'
+          : next != null
+          ? 'Mở khóa Tuần $next!'
+          : info.isLastWeek
+          ? 'Học xong Lớp ${info.grade}!'
+          : 'Qua bài kiểm tra!',
+      headlineKey: const Key('summary_reward_text'),
+      bodyKey: const Key('summary_reason_text'),
+      body: decision.passed
+          ? 'Giỏi lắm! Cần đúng $required câu, bé đúng '
+                '${decision.firstTryCorrect} câu.$repeatNote'
+          : 'Cần đúng $required câu để qua. Bé ôn lại các từ sai rồi làm lại, '
+                'lúc nào cũng được.$repeatNote',
+      earnedLabel: earned,
+      walletLabel: settlement.updatedGuardState?.remainingLabel,
+      actions: [
+        if (!decision.passed) ...[
+          ChunkyButton.label(
+            key: const Key('summary_review_words_button'),
+            onPressed: () => Navigator.of(context).pop(QuizExit.reviewWords),
+            tone: ChunkyTone.coral,
+            label: 'Ôn từ hay sai',
+            fontSize: 20,
+          ),
+          ChunkyButton.label(
+            key: const Key('summary_retry_test_button'),
+            onPressed: () => Navigator.of(context).pop(QuizExit.retryTest),
+            label: 'Làm lại bài kiểm tra',
+            fontSize: 20,
+          ),
+        ] else if (next != null)
+          ChunkyButton.label(
+            key: const Key('summary_next_week_button'),
+            onPressed: () => Navigator.of(context).pop(QuizExit.nextWeek),
+            label: 'Vào Tuần $next',
+            fontSize: 20,
+          ),
+      ],
+    );
+  }
+
   Widget _buildSummaryLayout({
     required bool isDay,
     required BearMood mood,
@@ -915,8 +1052,10 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
     required String body,
     required Key bodyKey,
     String? walletLabel,
+    String? earnedLabel,
     bool celebrate = false,
     Widget? retry,
+    List<Widget> actions = const [],
   }) {
     final total = _attempts.length;
     final correct = _attempts.where((a) => a.firstTryCorrect).length;
@@ -983,6 +1122,17 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                               style: KidType.body(14, color: KidColors.inkSoft),
                             ),
                           ],
+                          if (earnedLabel != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              earnedLabel,
+                              key: const Key('summary_earned_text'),
+                              style: KidType.display(
+                                26,
+                                color: KidColors.leafDeep,
+                              ),
+                            ),
+                          ],
                           if (walletLabel != null) ...[
                             const SizedBox(height: 8),
                             Text(
@@ -996,12 +1146,21 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                         ],
                       ),
                     ),
+                    // Nút làm tiếp đứng trước danh sách từ, kẻo sai nhiều từ
+                    // thì bé phải cuộn mới thấy nút.
+                    for (final action in actions) ...[
+                      const SizedBox(height: 12),
+                      action,
+                    ],
                     ..._buildWordsToReview(),
                     const SizedBox(height: 18),
                     if (retry != null) ...[retry, const SizedBox(height: 12)],
                     ChunkyButton.label(
-                      onPressed: () => Navigator.of(context).pop(true),
-                      tone: retry == null ? ChunkyTone.honey : ChunkyTone.plain,
+                      onPressed: () =>
+                          Navigator.of(context).pop(QuizExit.chooseLesson),
+                      tone: retry == null && actions.isEmpty
+                          ? ChunkyTone.honey
+                          : ChunkyTone.plain,
                       label: 'Chọn bài khác',
                       fontSize: 20,
                     ),
@@ -1067,6 +1226,15 @@ class _QuizSessionScreenState extends State<QuizSessionScreen> {
                     ),
                   ),
                 ),
+                if ((_wrongCounts[item.id] ?? 0) > 1)
+                  Text(
+                    'sai ${_wrongCounts[item.id]} lần',
+                    style: KidType.body(
+                      14,
+                      color: KidColors.coralDeep,
+                      weight: FontWeight.w600,
+                    ),
+                  ),
               ],
             ),
           ),

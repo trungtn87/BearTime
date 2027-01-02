@@ -11,6 +11,7 @@ class StudyLesson {
     required this.unitIds,
     required this.items,
     this.isWrongBookReview = false,
+    this.testedLessonIds = const [],
   });
 
   final String id;
@@ -22,7 +23,29 @@ class StudyLesson {
   final List<LearningItem> items;
   final bool isWrongBookReview;
 
+  /// Các bài mà bài kiểm tra cuối tuần này bao phủ; rỗng với bài học thường.
+  final List<String> testedLessonIds;
+
+  bool get isWeeklyTest => testedLessonIds.isNotEmpty;
+
   int get itemCount => items.length;
+}
+
+/// Một tuần học: các bài liền nhau trong cùng một lớp, kết thúc bằng bài kiểm tra.
+class StudyWeek {
+  const StudyWeek({
+    required this.id,
+    required this.grade,
+    required this.number,
+    required this.lessons,
+  });
+
+  final String id;
+  final int grade;
+  final int number;
+  final List<StudyLesson> lessons;
+
+  int get wordCount => lessons.fold(0, (sum, l) => sum + l.itemCount);
 }
 
 class _UnitBucket {
@@ -177,6 +200,46 @@ abstract final class LessonPlanner {
     }
 
     return lessons;
+  }
+
+  /// Chia các bài của một lớp thành những tuần liền nhau, mỗi tuần khoảng
+  /// [wordsPerWeek] từ và các tuần gần bằng nhau.
+  static List<StudyWeek> buildWeeks(
+    List<StudyLesson> lessons, {
+    required int wordsPerWeek,
+  }) {
+    if (lessons.isEmpty) return const [];
+    final totalWords = lessons.fold<int>(0, (sum, l) => sum + l.itemCount);
+    final weekCount = (totalWords / wordsPerWeek).round().clamp(
+      1,
+      lessons.length,
+    );
+
+    final groups = List.generate(weekCount, (_) => <StudyLesson>[]);
+    var wordsBefore = 0;
+    for (final lesson in lessons) {
+      // Bài thuộc tuần nào là theo vị trí điểm giữa của bài trong cả lớp.
+      final middle = wordsBefore + lesson.itemCount / 2;
+      groups[(middle * weekCount / totalWords).floor().clamp(0, weekCount - 1)]
+          .add(lesson);
+      wordsBefore += lesson.itemCount;
+    }
+
+    final weeks = <StudyWeek>[];
+    for (final group in groups) {
+      if (group.isEmpty) continue;
+      weeks.add(
+        StudyWeek(
+          id:
+              'week_g${group.first.grade}_${group.first.items.first.id}'
+              '_${group.last.items.last.id}',
+          grade: group.first.grade,
+          number: weeks.length + 1,
+          lessons: List.unmodifiable(group),
+        ),
+      );
+    }
+    return weeks;
   }
 
   /// Tách danh sách từ trong một bucket thành các bài 6–8 từ khác nhau.

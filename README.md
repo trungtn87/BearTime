@@ -14,6 +14,14 @@
 
 **Trạng thái:** đã hoàn thành Phase 1–4 gồm pipeline tạo gói bài học, lõi đếm giờ và màn hình khóa (Phase 2), luồng học tiếng Anh lớp 1–5 đổi phút (Phase 3), và khu vực phụ huynh có mã PIN, điều chỉnh ví nhanh, bật/tắt Unit, nhập gói `.zip` từ bộ nhớ máy/HTTPS và báo cáo Telegram qua WorkManager (Phase 4).
 
+## Học theo tuần
+
+- Mỗi lớp chia thành các tuần khoảng 90 từ, để học một lượt hết bài của tuần thì kiếm được khoảng 3 tiếng mỗi ngày (2 phút mỗi câu đúng). Đổi mức thưởng mỗi câu thì số từ mỗi tuần tự đổi theo.
+- Bài kiểm tra cuối tuần mở khi bé đã học hết bài của tuần và học trong 5 ngày khác nhau. Đề 20 câu, ưu tiên từ hay sai; đúng từ 80% thì mở tuần sau. Chưa qua vẫn được cộng phút và làm lại được ngay.
+- Tuần đã mở và bài đã học từ trước luôn học lại được.
+- **Ôn từ hay sai** gồm từ trong sổ câu sai và từ từng sai từ 2 lần trở lên đã đến hạn ôn lại.
+- Các con số trên nằm ở `app/lib/core/policy/week_policy.dart`; mức 80% ở `reward_policy.dart`.
+
 ## Lưu ý về mã PIN phụ huynh
 
 - Mã PIN (4–6 chữ số) được băm bằng `SHA-256` kèm salt ngẫu nhiên 16 byte và lưu cục bộ (`android:allowBackup="false"` để không sao lưu PIN hay token ra ngoài).
